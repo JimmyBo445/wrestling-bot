@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.5.1 — Pick champions from lists
+- 👤 **Change champion** on a reign no longer needs typing (🛠 Manage this belt → 📜 Fix a reign… → 👤 Change champion):
+  - **Tag belts:** pick a registered tag team from the menu (it shows who's in each), or 🤼 **Pick the two wrestlers** from the roster list one after the other. If those two are a registered team, the reign goes to the team.
+  - **Singles belts:** 👤 **Pick the wrestler**.
+  - ✏️ **Type a name instead** is still there for champions who were never in the bot.
+- The reign keeps its dates and defenses, and both wrestlers get the credit on their pages.
+
 ## 4.5.0 — League systems
 **🏟 Round-robin tournaments**
 - `/tournament create` → format **Round robin**. Wrestlers are split into blocks (2 blocks → final, or 4 blocks → semi-finals and a final).

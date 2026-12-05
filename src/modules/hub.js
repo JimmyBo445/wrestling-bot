@@ -79,6 +79,10 @@ const PURPOSES = {
     nom2: { title: '🙋 Pick the other wrestler (rivalry / match)', statuses: ALL, back: (a) => `ui:pg:nom:${String(a).split('.')[0]}:all:0` },
     tin: { title: '🩹 Who is the interim champion?', statuses: ['approved'], staff: true, lock: true, back: (a) => `ui:tt:t:${a}` },
     tun: { title: '🔗 Who is the undisputed champion?', statuses: ['approved'], staff: true, lock: true, back: (a) => `ui:tt:t:${a}` },
+    // 4.5.1: who holds a reign (picked, not typed)
+    trs: { title: '👤 Who is the champion?', statuses: ['approved', 'retired'], staff: true, back: (a) => `ui:tt:rc:${String(a).split('.')[0]}` },
+    trc: { title: '🤼 Pick the first wrestler of the team', statuses: ['approved', 'retired'], staff: true, back: (a) => `ui:tt:rc:${String(a).split('.')[0]}` },
+    trp: { title: '🤼 Now pick their tag partner', statuses: ['approved', 'retired'], staff: true, back: (a) => `ui:tt:rc:${String(a).split('.')[0]}` },
     // 4.4: story tools (angles, turns, fines, bounties, injury storylines, special guests on the card)
     ...Object.fromEntries(Object.entries(require('./story').PICK_PURPOSES).map(([k, x]) => [k, { ...x, statuses: ['approved'], staff: true }])),
     // 4.5: momentum and PLE qualifiers
@@ -151,6 +155,7 @@ async function onPick(interaction, purpose, arg, id) {
     if (purpose === 'nom') return require('./screens').nominatePick(interaction, arg, id);
     if (purpose === 'nom2') { const [poll, first] = String(arg).split('.'); if (first === String(id)) throw new UserError('Pick two different wrestlers.'); return require('./screens').nominate(interaction, poll, first, id); }
     if (purpose === 'tin' || purpose === 'tun') return require('./screens').crownFromPicker(interaction, purpose, arg, id);
+    if (['trs', 'trc', 'trp'].includes(purpose)) return require('./screens').reignFromPicker(interaction, purpose, arg, id); // 4.5.1
     if (require('./story').PICK_PURPOSES[purpose]) return require('./story').onPick(interaction, purpose, arg, id); // 4.4
     if (require('./league').PICK_PURPOSES[purpose]) return require('./league').onPick(interaction, purpose, arg, id); // 4.5
     throw new UserError('That button is from an older version. Run `/fnlw` again.');

@@ -509,7 +509,26 @@ async function handleTitle(interaction, a, b, c) {
             { id: 'notes', label: 'Notes (empty = none)', max: 200, long: true, value: r.notes },
             { id: 'interim', label: 'Interim reign? yes / no', required: true, max: 3, value: r.is_interim ? 'yes' : 'no' }]));
     }
-    if (a === 'rc') {
+    if (a === 'rc') { // 4.5.1: pick the champion from lists instead of typing names
+        const title = await requireTitle(interaction.guildId, r.title_id);
+        const comps = [];
+        if (title.is_tag_title) {
+            const { rows: teams } = await pool.query(
+                `SELECT t.id, t.name, string_agg(c.name, ' & ' ORDER BY c.name) AS members FROM teams t
+                 LEFT JOIN team_members tm ON tm.team_id = t.id LEFT JOIN characters c ON c.id = tm.character_id
+                 WHERE t.guild_id = $1 AND t.division = $2 GROUP BY t.id ORDER BY (t.status = 'active') DESC, lower(t.name) LIMIT 25`, [interaction.guildId, title.division]);
+            if (teams.length) comps.push(select(`ui:tt:rct:${r.id}`, '👥 Pick a registered tag team…', teams.map((t) => ({ label: clip(t.name, 100), value: String(t.id), description: clip(t.members || 'No wrestlers listed', 100) }))));
+            comps.push(row(btn(`ui:pg:trc:${r.id}:${title.division}:0`, '🤼 Pick the two wrestlers', ButtonStyle.Primary), btn(`ui:tt:rcn:${r.id}`, '✏️ Type a name instead'), btn(`ui:tt:r:${r.id}`, '◀ Back')));
+        } else {
+            comps.push(row(btn(`ui:pg:trs:${r.id}:${title.division}:0`, '👤 Pick the wrestler', ButtonStyle.Primary), btn(`ui:tt:rcn:${r.id}`, '✏️ Type a name instead'), btn(`ui:tt:r:${r.id}`, '◀ Back')));
+        }
+        return show(interaction, {
+            content: `👤 **Who is the champion of this ${title.name} reign?** _(now: ${r.holder || 'nobody'})_\n💡 _${title.is_tag_title ? 'Pick their tag team, or the two wrestlers. If those two are a registered team, the reign goes to the team.' : 'Pick them from the roster.'} Either way they get the credit on their pages. Only champions who were never in the bot need a typed name._`,
+            embeds: [], files: [], components: comps, allowedMentions: { parse: [] }
+        });
+    }
+    if (a === 'rct') return setReignHolder(interaction, r, { team: v });
+    if (a === 'rcn') {
         const title = await requireTitle(interaction.guildId, r.title_id);
         const inputs = [{ id: 'champion', label: title.is_tag_title ? 'Team or wrestler in the bot, or any name' : 'A wrestler in the bot, or any name', required: true, max: 60, value: r.holder }];
         if (title.is_tag_title) inputs.push({ id: 'partner', label: 'Partner (only if you typed a wrestler)', max: 60 });
@@ -578,6 +597,37 @@ async function handleTitleForm(interaction, a, b) {
     throw new UserError('That form is from an older version of the bot. Run `/title manage` again.');
 }
 
+/** 4.5.1: sets who holds a reign (team, wrestler, or two wrestlers) and shows the reign again. */
+async function setReignHolder(interaction, r, holder) {
+    const res = await attempt(() => capture(interaction, 'title', 'reign-edit', { title: r.title_id, reign: r.id, ...holder }));
+    return reignScreen(interaction, r.id, said(res));
+}
+
+/** 4.5.1: from the wrestler picker (hub.js): trs = singles champion, trc = first tag partner, trp = second. */
+async function reignFromPicker(interaction, purpose, arg, charId) {
+    requireAdmin(interaction, 'run the belts');
+    const [reignId, first] = String(arg).split('.');
+    const r = await reignRowById(interaction.guildId, reignId);
+    if (purpose === 'trs') return setReignHolder(interaction, r, { character: String(charId) });
+    const { rows: [t] } = await pool.query(`SELECT division FROM titles WHERE id = $1`, [r.title_id]);
+    if (purpose === 'trc') return open(interaction, () => hub().pickerPayload(interaction, 'trp', `${r.id}.${charId}`, t?.division || 'all', 0));
+    if (String(first) === String(charId)) {
+        return open(interaction, async () => {
+            const p = await hub().pickerPayload(interaction, 'trp', `${r.id}.${first}`, t?.division || 'all', 0);
+            return { ...p, content: ['⚠️ Pick a different wrestler for the partner.', p.content].filter(Boolean).join('\n') };
+        });
+    }
+    // if those two are a registered team, the reign goes to the team
+    const { rows } = await pool.query(
+        `SELECT t.id FROM teams t WHERE t.guild_id = $1
+           AND (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) = 2
+           AND EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.character_id = $2)
+           AND EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.character_id = $3)
+         ORDER BY (t.status = 'active') DESC LIMIT 1`, [interaction.guildId, first, charId]);
+    if (rows[0]) return setReignHolder(interaction, r, { team: String(rows[0].id) });
+    return setReignHolder(interaction, r, { character: String(first), partner: String(charId) });
+}
+
 /** From the wrestler picker (hub.js): interim / unify for a singles belt. */
 function crownFromPicker(interaction, purpose, titleId, charId) {
     return crown(interaction, purpose === 'tin' ? 'interim' : 'unify', titleId, { character: charId });
@@ -608,5 +658,5 @@ async function handle(interaction, parts) {
 
 module.exports = {
     KINDS, handle, statsScreen, standingsScreen, legacyScreen, legacyWrestler, directoryScreen, feudScreen, contractScreen,
-    teamScreen, tournamentScreen, titleHome, titleScreen, resultsStaffRow, nominatePick, nominate, crownFromPicker
+    teamScreen, tournamentScreen, titleHome, titleScreen, resultsStaffRow, nominatePick, nominate, crownFromPicker, reignFromPicker
 };
