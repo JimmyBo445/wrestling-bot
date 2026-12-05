@@ -183,7 +183,22 @@ function drawRow(ctx, m, y, brand, divisionFallback, arts) {
         ctx.fillText(microS.text, midX, y + 24);
     }
     ctx.fillStyle = '#d6d6e0';
-    fitText(ctx, labelLine, midX, y + ((isTitle || microS) ? 46 : 38), centreW, 14, 'bold', 10);
+    // 4.4: a long line (several card extras) wraps onto a second line instead of being cut off; short ones look the same
+    const labelY = y + ((isTitle || microS) ? 46 : 38);
+    ctx.font = font(11, 'bold');
+    if (ctx.measureText(labelLine).width <= centreW) fitText(ctx, labelLine, midX, labelY, centreW, 14, 'bold', 10);
+    else {
+        const bits = labelLine.split(/ {2}• {2}| · /);
+        ctx.font = font(10, 'bold');
+        const lines = [bits.shift()];
+        for (const b of bits) {
+            const last = lines[lines.length - 1];
+            if (ctx.measureText(`${last} • ${b}`).width <= centreW || lines.length >= 3) lines[lines.length - 1] = `${last} • ${b}`;
+            else lines.push(b);
+        }
+        const top = labelY - (lines.length - 1) * 6;
+        lines.forEach((l, i) => fitText(ctx, l, midX, top + i * 11, centreW, 10, 'bold', 8));
+    }
     ctx.fillStyle = isTitle ? C.gold : '#fff';
     const st0 = m.result?.status;
     const word = st0 === 'pending' ? 'PENDING' : st0 === 'draw' ? 'DRAW' : st0 === 'no_contest' ? 'NO CONTEST' : 'VS';

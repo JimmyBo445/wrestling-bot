@@ -29,11 +29,13 @@ const HOME_MORE = [
     ['ui:h:tourn', '🏟', 'Tournaments', 'Brackets and who\'s still in'],
     ['ui:h:contract', '📝', 'Contracts', 'Who\'s signed, free agents and earnings (just for fun)'],
     ['ui:h:legacy', '🎖', 'Legacy & Hall of Fame', 'MITB, Rumble, MVP, awards and legends'],
+    ['ui:sy:m', '🎭', 'Storylines', 'Open challenges, the bounty board and the latest angles'], // 4.4
     ['ui:cu:h', '🗞', 'Catch me up', 'What happened while you were away'],
     ['ui:mb:o', '🏢', 'Lil Jimmy\'s office', 'Ask the GM a question, or tip the Dirtsheets'],
     ['ui:h:help', '❓', 'Help', 'How do I…? Short answers with a button to go there']
 ];
 const STAFF_MORE = [
+    ['ui:sy:h', '🎭', 'Story', 'Angles, turns, fines, bounties, venues, commentary, Grand Slam'], // 4.4
     ['ui:ai:h', '🤖', 'AI & Lil Jimmy', 'Posts, interviews, rumors, Dirtsheets, settings'],
     ['ui:ad:nl', '📰', 'Newsletter', 'Add lines, preview and post the weekly newsletter'],
     ['ui:bk:h', '🗳', 'Show signups', 'Open signups and see who\'s available'],
@@ -321,8 +323,21 @@ async function addGlance(embed, guildId, c) {
         c.alignment ? `**Alignment:** ${c.alignment}` : null,
         c.bio ? `**Bio:** ${clip(c.bio, 300)}` : null
     ].filter(Boolean);
+    // 4.4: entrance theme, Grand Slam, bounty on their head
+    const S = require('../utils/storyUtils');
+    if (c.entrance_theme) lines.push(`**Entrance theme:** ${S.themeText(c.entrance_theme)}`);
+    if (await require('../utils/titlePosts').grandSlamStatus(guildId, c.id)) lines.push('🏆 **Grand Slam champion**');
+    const { rows: bounty } = await pool.query(`SELECT reward_kind FROM bounties WHERE target_id = $1 AND status = 'open' LIMIT 1`, [c.id]);
+    if (bounty[0]) lines.push(`💰 **Bounty on their head:** ${S.REWARDS[bounty[0].reward_kind]?.label || bounty[0].reward_kind}`);
     embed.addFields({ name: '📋 At a glance', value: clip(lines.join('\n'), 1024) });
     if (recentLines.length) embed.addFields({ name: '🕒 Recent matches', value: clip(recentLines.join('\n'), 1024) });
+    // 4.4: their story: turns, angles, fines and suspensions
+    const story = await S.recentEvents(guildId, { charId: c.id, limit: 3 });
+    if (story.length || c.turned_at) {
+        const turned = c.turned_at && c.alignment ? `${S.ALIGN[c.alignment]?.emoji || '🔄'} Turned ${c.alignment} on ${new Date(c.turned_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}` : null;
+        const ev = story.filter((e) => !(turned && e.kind === 'turn')).map((e) => S.eventLine(e));
+        embed.addFields({ name: '🎭 Story', value: clip([turned, ...ev].filter(Boolean).join('\n'), 1024) });
+    }
     if (/^https?:\/\//.test(c.image_url || '')) embed.setThumbnail(c.image_url);
 }
 
@@ -503,6 +518,7 @@ const HOW_MEMBER = [
     ['ui:rq:h:mw', '🙋', 'get a wrestler?', 'Start here post → 🙋 Request a character (one nobody plays) or 🆕 Make a custom wrestler. Staff approve it and you get a DM.'],
     ['ui:rp:h', '📝', 'report my match?', 'Press 📝 Report your match under the card (or here). Pick your match, who won and how. A screenshot and note are optional. Staff approve it.'],
     ['ui:mp:su', '🗳', 'sign up for a show?', 'When signups are open, press ✋ Sign up on the signup post (or here).'],
+    ['ui:oc:h', '📣', 'issue or accept an open challenge?', '📂 More → 🎭 Storylines → 📣 Open challenges. Anyone in the division can accept; staff approve it and it\'s booked on the next card.'], // 4.4
     ['ui:h:mine', '✏️', 'edit my wrestler?', '🙋 My wrestlers → pick them → ✏️ Edit: name, finisher, bio, picture and story.'],
     ['ui:h:show', '📅', 'see this week\'s card?', '🏠 Home → 📅 This week\'s card.'],
     ['ui:h:champs', '🏆', 'see the champions or ask for a title shot?', '🏠 Home → 🏆 Champions → pick a belt → ⚔️ Challenge for it.'],
@@ -513,6 +529,8 @@ const HOW_MEMBER = [
 const HOW_STAFF = [
     ['ui:h:wait', '📥', 'approve wrestlers, results and requests?', 'They post in the approval channel with ✅ / ❌. Missed one? 🛠 Staff → 📥 Waiting on you.'],
     ['ui:h:cards', '📅', 'build and post a card?', '🛠 Staff → 📅 Build a card → pick the show → add matches → post. Record results from the same screen.'],
+    ['ui:sy:h', '🎭', 'add an angle, turn, fine or bounty?', '🛠 Staff → 📂 More → 🎭 Story. Each one posts in the news channel. After approving a result you also get 💥 Add an angle.'], // 4.4
+    ['ui:sy:cm', '🎙', 'get commentary recaps after a show?', '🛠 Staff → 🎭 Story → 🎙 Commentary: pick the channel. When every match on a show is recorded, the booth\'s recap comes to staff to check first.'],
     ['ui:h:titles', '🏆', 'change a champion or fix title history?', '🛠 Staff → 🏆 Titles → pick a belt: log a title match, vacate, set a #1 contender, or fix/add/delete a reign.'],
     ['ui:h:teams', '👥', 'make or change a team?', '🛠 Staff → 👥 Teams → ➕ New tag team / faction, or open one to add/remove members, rename or add a storyline.'],
     ['ui:ai:h', '🤖', 'use the AI?', '/liljimmy in its channel can do anything the bot can (you confirm with ✅). More AI tools: 🛠 Staff → 📂 More → 🤖 AI & Lil Jimmy.']
@@ -617,6 +635,8 @@ async function handle(interaction) {
     if (screens.KINDS.includes(kind)) return screens.handle(interaction, parts);
     const community = require('./community');
     if (community.KINDS.includes(kind)) return community.handle(interaction, parts);
+    const story = require('./story'); // 4.4
+    if (story.KINDS.includes(kind)) return story.handle(interaction, parts);
     const aiScreens = require('./ai'); // 3.22
     if (aiScreens.KINDS.includes(kind)) return aiScreens.handle(interaction, parts);
     throw new UserError('That button is from an older version of the bot. Run the command again.');

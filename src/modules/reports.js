@@ -462,8 +462,9 @@ async function handle(interaction, parts) {
                 const { r, result, channel } = await approve(interaction, b);
                 await refreshPost(interaction.client, r.id);
                 const note = `✅ Recorded as match #${result.matchId}. The result picture was posted in <#${channel.id}>.`;
-                if (fromPost) return interaction.followUp({ content: note, flags: EPHEMERAL });
-                return interaction.editReply({ content: note, embeds: [await reportEmbed(r)], components: [row(btn('ui:rr:list', '📝 Other reports'))] });
+                const angle = btn(`ui:sy:a:${result.matchId}`, '💥 Add an angle (optional)'); // 4.4: a run-in, betrayal… after the match
+                if (fromPost) return interaction.followUp({ content: note, flags: EPHEMERAL, components: [row(angle)] });
+                return interaction.editReply({ content: note, embeds: [await reportEmbed(r)], components: [row(btn('ui:rr:list', '📝 Other reports'), angle)] });
             } catch (err) {
                 if (!(err instanceof UserError)) throw err;
                 return interaction.followUp({ content: `⚠️ ${err.message}`, flags: EPHEMERAL });

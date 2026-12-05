@@ -47,7 +47,7 @@ const data = new SlashCommandBuilder()
         .addStringOption((o) => o.setName('alignment').setDescription('Face, heel or neutral').setRequired(false).addChoices(...ALIGNMENT_CHOICES))
         .addStringOption((o) => o.setName('bio').setDescription('One-line description shown on their profile').setRequired(false).setMaxLength(120))
         .addStringOption((o) => o.setName('finisher').setDescription('Finishing move, shown on their profile').setRequired(false).setMaxLength(40))
-        .addStringOption((o) => o.setName('entrance_theme').setDescription('Entrance theme (song name), shown on their profile').setRequired(false).setMaxLength(60)))
+        .addStringOption((o) => o.setName('entrance_theme').setDescription('Entrance theme: song name, or a YouTube / Spotify link').setRequired(false).setMaxLength(200)))
     .addSubcommand((sub) => sub.setName('assign')
         .setDescription('[Admin] Create and auto-approve a character for a player')
         .addUserOption((o) => o.setName('user').setDescription('Owner').setRequired(true))
@@ -59,7 +59,7 @@ const data = new SlashCommandBuilder()
         .addStringOption((o) => o.setName('alignment').setDescription('Face, heel or neutral').setRequired(false).addChoices(...ALIGNMENT_CHOICES))
         .addStringOption((o) => o.setName('bio').setDescription('One-line description').setRequired(false).setMaxLength(120))
         .addStringOption((o) => o.setName('finisher').setDescription('Finishing move, shown on their profile').setRequired(false).setMaxLength(40))
-        .addStringOption((o) => o.setName('entrance_theme').setDescription('Entrance theme (song name), shown on their profile').setRequired(false).setMaxLength(60)))
+        .addStringOption((o) => o.setName('entrance_theme').setDescription('Entrance theme: song name, or a YouTube / Spotify link').setRequired(false).setMaxLength(200)))
     .addSubcommand((sub) => sub.setName('open')
         .setDescription('[Admin] Add open characters (no player yet) that members can request')
         .addStringOption((o) => o.setName('name').setDescription('Name, or several names separated by commas').setRequired(true).setMaxLength(1000))
@@ -84,7 +84,7 @@ const data = new SlashCommandBuilder()
         .addStringOption((o) => o.setName('alignment').setDescription('Face, heel or neutral').setRequired(false).addChoices(...ALIGNMENT_CHOICES))
         .addStringOption((o) => o.setName('bio').setDescription('New description, or - to clear').setRequired(false).setMaxLength(120))
         .addStringOption((o) => o.setName('finisher').setDescription('New finisher, or - to clear').setRequired(false).setMaxLength(40))
-        .addStringOption((o) => o.setName('entrance_theme').setDescription('New entrance theme, or - to clear').setRequired(false).setMaxLength(60)))
+        .addStringOption((o) => o.setName('entrance_theme').setDescription('Song name or YouTube / Spotify link, or - to clear').setRequired(false).setMaxLength(200)))
     .addSubcommand((sub) => sub.setName('picture')
         .setDescription('Upload or replace a character\'s picture (owner or admin)')
         .addStringOption((o) => charOpt(o))
@@ -194,7 +194,7 @@ module.exports = {
                 `INSERT INTO characters (guild_id, owner_id, name, division, image_url, alignment, bio, finisher, entrance_theme, status, submitted_by)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10) RETURNING id`,
                 [guildId, ownerId, name, division, imageUrl, interaction.options.getString('alignment'), interaction.options.getString('bio'),
-                    cleanText(interaction.options.getString('finisher')), cleanText(interaction.options.getString('entrance_theme')), interaction.user.id]
+                    cleanText(interaction.options.getString('finisher')), require('../utils/storyUtils').themeCheck(cleanText(interaction.options.getString('entrance_theme'))), interaction.user.id]
             );
             if (upload) await pool.query(`UPDATE characters SET image_url = $1 WHERE id = $2`, [await saveCharacterImage(rows[0].id, upload), rows[0].id]);
             await interaction.editReply({ content: `**${name}** was submitted for approval. An admin will review it.` });
@@ -224,7 +224,7 @@ module.exports = {
                 `INSERT INTO characters (guild_id, owner_id, name, division, image_url, alignment, bio, finisher, entrance_theme, status, submitted_by, approved_by, approved_at)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'approved', $10, $10, now()) RETURNING id`,
                 [guildId, menOwner, name, division, imageUrl, interaction.options.getString('alignment'), interaction.options.getString('bio'),
-                    cleanText(interaction.options.getString('finisher')), cleanText(interaction.options.getString('entrance_theme')), interaction.user.id]
+                    cleanText(interaction.options.getString('finisher')), require('../utils/storyUtils').themeCheck(cleanText(interaction.options.getString('entrance_theme'))), interaction.user.id]
             );
             if (upload) await pool.query(`UPDATE characters SET image_url = $1 WHERE id = $2`, [await saveCharacterImage(made[0].id, upload), made[0].id]);
             if (lucha) {
@@ -354,7 +354,7 @@ module.exports = {
             const finisher = interaction.options.getString('finisher');
             if (finisher !== null) set('finisher', finisher === '-' ? null : cleanText(finisher), 'finisher');
             const theme = interaction.options.getString('entrance_theme');
-            if (theme !== null) set('entrance_theme', theme === '-' ? null : cleanText(theme), 'entrance theme');
+            if (theme !== null) set('entrance_theme', theme === '-' ? null : require('../utils/storyUtils').themeCheck(cleanText(theme)), 'entrance theme'); // 4.4: links only from YouTube or Spotify
             if (!updates.length) throw new UserError('Nothing to change: fill in at least one option (name, picture, image_url, alignment, bio, finisher or entrance_theme).');
             params.push(character.id);
             await pool.query(`UPDATE characters SET ${updates.join(', ')} WHERE id = $${params.length}`, params);

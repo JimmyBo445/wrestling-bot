@@ -112,9 +112,11 @@ async function saveMatches(client, draftId, list) {
     for (let i = 0; i < list.length; i++) {
         const m = list[i];
         await client.query(
-            `INSERT INTO card_draft_matches (draft_id, position, match_type, character_ids, title_id, stipulation, match_id, contender_title_id)
-             VALUES ($1, $2, $3, $4::bigint[], $5, $6, $7, $8)`,
-            [draftId, i + 1, m.match_type, m.character_ids, m.title_id || null, m.stipulation || null, m.match_id || null, m.contender_title_id || null]
+            `INSERT INTO card_draft_matches (draft_id, position, match_type, character_ids, title_id, stipulation, match_id, contender_title_id, extras)
+             VALUES ($1, $2, $3, $4::bigint[], $5, $6, $7, $8, $9)`,
+            [draftId, i + 1, m.match_type, m.character_ids, m.title_id || null, m.stipulation || null, m.match_id || null, m.contender_title_id || null,
+                // 4.4: main event / open challenge / eliminator / guest role; an eliminator needs a #1 contender title
+                (() => { const x = require('./cardExtras').clean(m.extras); if (x && !m.contender_title_id) delete x.elim; return x && Object.keys(x).length ? JSON.stringify(x) : null; })()]
         );
     }
     await client.query(`UPDATE card_drafts SET updated_at = now() WHERE id = $1`, [draftId]);
@@ -398,7 +400,8 @@ async function buildShowData(guild, draft) {
         const base = {
             number: m.position, matchId: m.match_id || null, label: config?.label || m.match_type,
             // 3.20: a #1 contender match says so where the stipulation goes
-            stipulation: [m.contender_title_id ? `#1 Contender: ${titleName.get(String(m.contender_title_id)) || 'title'}` : null, m.stipulation].filter(Boolean).join(' · ') || null,
+            // 4.4: plus main event, eliminator, open challenge and special guest roles (same place, so the card looks the same)
+            stipulation: require('./cardExtras').line(m, titleName.get(String(m.contender_title_id)), { short: true }),
             title: m.title_id ? titleName.get(String(m.title_id)) || null : null
         };
         if (!config) continue;
@@ -497,7 +500,7 @@ async function describeCard(draft) {
             who = `${m.character_ids.slice(0, half).map(n).join(' & ')} vs ${m.character_ids.slice(half).map(n).join(' & ')}`;
         } else if (m.character_ids.length === 2) who = `${n(m.character_ids[0])} vs ${n(m.character_ids[1])}`;
         else who = m.character_ids.map(n).join(', ');
-        return `**${m.position}.**${m.match_id ? ' ✅' : ''} ${matchLabel(m.match_type)}: ${who}${m.title_id ? ` 🏆 ${tn.get(String(m.title_id)) || 'title'}` : ''}${m.contender_title_id ? ` 🎯 #1 Contender: ${tn.get(String(m.contender_title_id)) || 'title'}` : ''}${m.stipulation ? ` _(${m.stipulation})_` : ''}`;
+        return `**${m.position}.**${m.match_id ? ' ✅' : ''} ${matchLabel(m.match_type)}: ${who}${m.title_id ? ` 🏆 ${tn.get(String(m.title_id)) || 'title'}` : ''}${m.contender_title_id ? ` 🎯 ${require('./cardExtras').read(m.extras).elim ? `${tn.get(String(m.contender_title_id)) || 'Championship'} Eliminator` : `#1 Contender: ${tn.get(String(m.contender_title_id)) || 'title'}`}` : ''}${m.stipulation ? ` _(${m.stipulation})_` : ''}${require('./cardExtras').tags(m)}`;
     }).join('\n');
 }
 
@@ -888,7 +891,7 @@ async function pingLines(draft) {
             text = `${m.character_ids.slice(0, half).map(who).join(' & ')} vs ${m.character_ids.slice(half).map(who).join(' & ')}`;
         } else if (m.character_ids.length === 2) text = `${who(m.character_ids[0])} vs ${who(m.character_ids[1])}`;
         else text = m.character_ids.map(who).join(', ');
-        return `**${m.position}.** ${text}${m.title_id ? `, 🏆 ${tn.get(String(m.title_id)) || 'Title match'}` : ''}${m.contender_title_id ? `, 🎯 #1 Contender: ${tn.get(String(m.contender_title_id)) || 'title'}` : ''}${m.stipulation ? ` _(${m.stipulation})_` : ''}`;
+        return `**${m.position}.** ${text}${m.title_id ? `, 🏆 ${tn.get(String(m.title_id)) || 'Title match'}` : ''}${m.contender_title_id ? `, 🎯 ${require('./cardExtras').read(m.extras).elim ? `${tn.get(String(m.contender_title_id)) || 'Championship'} Eliminator` : `#1 Contender: ${tn.get(String(m.contender_title_id)) || 'title'}`}` : ''}${m.stipulation ? ` _(${m.stipulation})_` : ''}${require('./cardExtras').tags(m)}`;
     });
     return { lines, userIds: [...userIds] };
 }

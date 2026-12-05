@@ -78,7 +78,9 @@ const PURPOSES = {
     nom: { title: '🙋 Who are you nominating?', statuses: ALL, back: () => 'ui:lx:v' },
     nom2: { title: '🙋 Pick the other wrestler (rivalry / match)', statuses: ALL, back: (a) => `ui:pg:nom:${String(a).split('.')[0]}:all:0` },
     tin: { title: '🩹 Who is the interim champion?', statuses: ['approved'], staff: true, lock: true, back: (a) => `ui:tt:t:${a}` },
-    tun: { title: '🔗 Who is the undisputed champion?', statuses: ['approved'], staff: true, lock: true, back: (a) => `ui:tt:t:${a}` }
+    tun: { title: '🔗 Who is the undisputed champion?', statuses: ['approved'], staff: true, lock: true, back: (a) => `ui:tt:t:${a}` },
+    // 4.4: story tools (angles, turns, fines, bounties, injury storylines, special guests on the card)
+    ...Object.fromEntries(Object.entries(require('./story').PICK_PURPOSES).map(([k, x]) => [k, { ...x, statuses: ['approved'], staff: true }]))
 };
 
 async function pickerPayload(interaction, purpose, arg = '0', div = 'all', page = 0) {
@@ -147,6 +149,7 @@ async function onPick(interaction, purpose, arg, id) {
     if (purpose === 'nom') return require('./screens').nominatePick(interaction, arg, id);
     if (purpose === 'nom2') { const [poll, first] = String(arg).split('.'); if (first === String(id)) throw new UserError('Pick two different wrestlers.'); return require('./screens').nominate(interaction, poll, first, id); }
     if (purpose === 'tin' || purpose === 'tun') return require('./screens').crownFromPicker(interaction, purpose, arg, id);
+    if (require('./story').PICK_PURPOSES[purpose]) return require('./story').onPick(interaction, purpose, arg, id); // 4.4
     throw new UserError('That button is from an older version. Run `/fnlw` again.');
 }
 
@@ -681,7 +684,7 @@ async function editModal(interaction, what, charId) {
             { id: 'alignment', label: 'Face, heel or neutral', max: 10, value: c.alignment, placeholder: 'face / heel / neutral' },
             { id: 'bio', label: 'One-line bio (empty = none)', max: 120, value: c.bio },
             { id: 'finisher', label: 'Finisher (empty = none)', max: 40, value: c.finisher },
-            { id: 'entrance_theme', label: 'Entrance theme (empty = none)', max: 60, value: c.entrance_theme }]));
+            { id: 'entrance_theme', label: 'Entrance theme: song, YouTube or Spotify link', max: 200, value: c.entrance_theme, placeholder: 'Empty = none' }]));
     }
     if (what === 's') {
         return interaction.showModal(modal(`ui:md:cs:${c.id}`, `${c.name}: story & moves`, [
@@ -751,12 +754,19 @@ const CHANNELS = [
     ['history', 'Championship history', 'history_channel_id'], ['champions', 'Live champions board', 'champions_channel_id'], ['roster', 'Live roster: main channel', 'roster_channel_id'],
     ['roster_mens', "Live roster: Men's", 'roster_channel_mens'], ['roster_womens', "Live roster: Women's", 'roster_channel_womens'],
     ['roster_custom', 'Live roster: Custom', 'roster_channel_custom'], ['roster_custom_womens', "Live roster: Custom Women's", 'roster_channel_custom_womens'],
-    ['roster_luchaderpy', 'Live roster + standings: 🟣 LuchaDerpy', 'roster_channel_luchaderpy'], ['lucha_card', '🟣 LuchaDerpy show card', 'luchaderpy_card_channel_id']]; // 3.15
+    ['roster_luchaderpy', 'Live roster + standings: 🟣 LuchaDerpy', 'roster_channel_luchaderpy'], ['lucha_card', '🟣 LuchaDerpy show card', 'luchaderpy_card_channel_id'], // 3.15
+    // 4.4
+    ['news', '📰 News & announcements (#ANDNEW, angles, turns, bounties)', 'ai_news_channel_id'], ['commentary', '🎙 Commentary booth recaps', 'commentary_channel_id']];
 
 async function channelsPanel(interaction, notice = null) {
     requireAdmin(interaction, 'change bot channels');
     return open(interaction, async () => {
         const p = await capture(interaction, 'admin', 'channels');
+        // 4.4: the two new channels aren't in /admin channels, so say where they are here
+        const { rows: [g] } = await pool.query(`SELECT ai_news_channel_id, ai_gm_channel_id, commentary_channel_id FROM guilds WHERE guild_id = $1`, [interaction.guildId]);
+        const extra = `**📰 News & announcements:** ${g?.ai_news_channel_id ? `<#${g.ai_news_channel_id}>` : g?.ai_gm_channel_id ? `<#${g.ai_gm_channel_id}> _(Lil Jimmy's channel)_` : '_not set_'}\n**🎙 Commentary:** ${g?.commentary_channel_id ? `<#${g.commentary_channel_id}>` : '_not set_'}`;
+        if (p.embeds?.[0]?.data) p.embeds[0] = EmbedBuilder.from(p.embeds[0]).addFields({ name: '4.4 channels', value: extra });
+        else p.content = [p.content, extra].filter(Boolean).join('\n');
         return withNotice({ ...p, components: withHome([select('ui:ch:k', 'Change where the bot posts…', CHANNELS.map(([value, label]) => ({ label, value }))), row(btn('ui:ad:h', '◀ Staff'), btn('ui:h:staff', '🛠 Staff'))]) }, notice);
     });
 }
@@ -782,6 +792,9 @@ async function setChannel(interaction, key, channelId) {
         else if (key === 'lucha_card') { // 3.15
             await pool.query(`UPDATE guilds SET luchaderpy_card_channel_id = $2 WHERE guild_id = $1`, [interaction.guildId, channelId || null]);
             notice = channelId ? `📣 Posting the LuchaDerpy card now sends it to <#${channelId}>.` : 'The LuchaDerpy card is posted where you press 📣 Post again.';
+        }
+        else if (key === 'news' || key === 'commentary') { // 4.4
+            await pool.query(`UPDATE guilds SET ${key === 'news' ? 'ai_news_channel_id' : 'commentary_channel_id'} = $2 WHERE guild_id = $1`, [interaction.guildId, channelId || null]);
         }
         else if (key.startsWith('roster') || key === 'champions') notice = await require('../utils/rosterBoard').setChannel(interaction.client, interaction.guildId, key, channelId || null); // 3.11 / 3.12 / 3.14
         else if (channelId) await capture(interaction, 'admin', 'channels', { [key]: { id: channelId } });

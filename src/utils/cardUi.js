@@ -73,7 +73,7 @@ async function matchPanel(guildId, draftId, position, { notice = null } = {}) {
     const [name] = await slotNames([slot]);
     const logged = Boolean(slot.match_id);
     const cfg = MATCH_CONFIG[slot.match_type];
-    const content = `${notice ? `${notice}\n\n` : ''}**${svc.brandLabel(draft.brand)} · ${svc.divisionLabel(draft.division)} · match ${position} of ${slots.length}**\n${cfg?.label || slot.match_type}: ${name}${slot.stipulation ? ` _(${slot.stipulation})_` : ''}${logged ? '\n✅ Already logged, so it can\'t be changed here.' : ''}`;
+    const content = `${notice ? `${notice}\n\n` : ''}**${svc.brandLabel(draft.brand)} · ${svc.divisionLabel(draft.division)} · match ${position} of ${slots.length}**\n${cfg?.label || slot.match_type}: ${name}${slot.stipulation ? ` _(${slot.stipulation})_` : ''}${require('./cardExtras').tags(slot)}${logged ? '\n✅ Already logged, so it can\'t be changed here.' : ''}`;
     const rows = [new ActionRowBuilder().addComponents(
         btn(`cardui:mu:${draft.id}:${position}`, '⬆ Up', ButtonStyle.Secondary, position <= 1),
         btn(`cardui:md:${draft.id}:${position}`, '⬇ Down', ButtonStyle.Secondary, position >= slots.length),
@@ -81,6 +81,7 @@ async function matchPanel(guildId, draftId, position, { notice = null } = {}) {
         btn(`cardui:rm:${draft.id}:${position}`, '🗑 Remove', ButtonStyle.Danger, logged),
         btn(`cardui:bk:${draft.brand}`, '↩ Back'))];
     rows.push(new ActionRowBuilder().addComponents(btn(`cardui:rc:${draft.id}:${position}`, logged ? '✅ Recorded' : '🎬 Record result', logged ? ButtonStyle.Secondary : ButtonStyle.Success, logged),
+        btn(`ui:cx:v:${draft.id}:${position}`, '🎟 Extras', ButtonStyle.Secondary, logged), // 4.4: main event, eliminator, guest roles, fun stipulations
         btn(`ui:ct:tp:${draft.id}:${position}`, '📼 Tale of the tape')));
     return { content, components: rows, files: [], embeds: [], allowedMentions: { parse: [] } };
 }

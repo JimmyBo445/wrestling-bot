@@ -12,7 +12,8 @@ const { NO_MENTIONS } = require('./discordHelpers');
 const KIND_LABEL = {
     announce: 'Lil Jimmy announcement', news: 'Breaking News', card: 'Lil Jimmy announces the card',
     title: 'Title change', upset: 'Big upset', question: 'After-show discussion question', wotw: 'Wrestler of the Week',
-    dirt: 'The Dirtsheets', mailbag: 'Mailbag answer', segment: 'Backstage segment', weekly: 'FNLW Weekly', reaction: 'Lil Jimmy reacts', hype: 'Lil Jimmy hypes a rivalry'
+    dirt: 'The Dirtsheets', mailbag: 'Mailbag answer', segment: 'Backstage segment', weekly: 'FNLW Weekly', reaction: 'Lil Jimmy reacts', hype: 'Lil Jimmy hypes a rivalry',
+    commentary: 'Commentary recap', previously: 'Previously on… hype package' // 4.4
 };
 
 // What the AI is asked to do for each kind. The facts follow.
@@ -29,6 +30,8 @@ const ASK = {
     weekly: 'Write this week\'s FNLW Weekly from the facts below.',
     reaction: 'Two wrestlers are going back and forth on social media (their posts are below). React to it as the GM: hype it up, maybe tease that you\'re watching. Do NOT announce a match or decision.',
     mailbag: 'A member sent this question to your mailbag. Answer it in your voice in 2 to 4 sentences. Never promise a match, title shot or decision; if it needs one, say you\'ll look into it in a fun way.',
+    commentary: 'The show below just finished. Recap it as your commentary team (facts below).',
+    previously: 'Write the "Previously on FNLW..." hype package for this rivalry from the facts below.',
     wotw: 'Crown the Wrestler of the Week. The first wrestler listed has the best week. Name them, say why using their record, and give a shout-out to one runner-up. Keep it short.'
 };
 
@@ -82,6 +85,8 @@ async function cutItems(guildId, id, picks) {
 
 /** Where a voice posts. */
 function channelFor(g, voice) {
+    if (String(voice).startsWith('booth_')) return g.commentary_channel_id; // 4.4
+    if (voice === 'previously') return g.ai_news_channel_id || g.ai_gm_channel_id;
     if (voice === 'dirt') return g.ai_dirt_channel_id;
     if (voice === 'scene') return g.ai_promo_channel_id || g.ai_gm_channel_id;
     if (voice === 'weekly') return g.ai_weekly_channel_id || g.ai_gm_channel_id;
@@ -96,6 +101,8 @@ function publicEmbed(d) {
     else if (d.voice === 'dirt') e.setTitle('📰 THE DIRTSHEETS').setFooter({ text: 'Rumors. Unconfirmed. Probably.' });
     else if (d.voice === 'scene') e.setTitle('🎬 Backstage…');
     else if (d.voice === 'weekly') e.setTitle('📺 FNLW WEEKLY').setFooter({ text: 'This week in FNLW' });
+    else if (String(d.voice).startsWith('booth_')) e.setTitle(`🎙 ${v.name}${d.extra?.venue ? ` · Live from ${d.extra.venue}` : ''}`).setFooter({ text: v.title }); // 4.4
+    else if (d.voice === 'previously') e.setTitle('🎞 PREVIOUSLY ON FNLW…');
     else e.setAuthor({ name: `${v.emoji} ${v.name} · ${v.title}` });
     if (d.kind === 'mailbag') {
         e.setTitle(`📬 Lil Jimmy's Mailbag${d.official ? ' · ✅ OFFICIAL' : ''}`);
@@ -128,7 +135,7 @@ async function staffPayload(d, notice = null) {
     }
     embed.setFooter({ text: `Nothing is posted until staff press ✅. ${ch ? 'It will post in the channel below.' : 'No channel is set for this yet.'}` });
     const other = d.voice === 'news' ? '👔 Write as Lil Jimmy' : '🚨 Write as Breaking News';
-    const canSwitch = !['dirt', 'mailbag', 'segment', 'weekly'].includes(d.kind);
+    const canSwitch = !['dirt', 'mailbag', 'segment', 'weekly', 'commentary', 'previously'].includes(d.kind);
     if (d.kind === 'mailbag' && d.extra?.question) embed.setDescription(`**Question:** ${d.extra.question}\n\n${d.body || '_empty_'}`);
     return {
         content: [notice, ch ? `Posts in <#${ch}>.` : '⚠️ Pick a channel first: 🛠 Staff → 🤖 AI & Lil Jimmy.'].filter(Boolean).join('\n'),
@@ -361,11 +368,15 @@ function showFinished(guildId, brand) {
     if (!ai.configured()) return;
     later(async () => {
         const g = await guild(guildId);
-        if (!g.ai_auto_question) return;
+        if (!g.ai_auto_question && !(g.ai_auto_commentary && g.commentary_channel_id)) return;
         const { rows } = await pool.query(
             `SELECT cdm.match_id FROM card_draft_matches cdm JOIN card_drafts cd ON cd.id = cdm.draft_id
              WHERE cd.guild_id = $1 AND cd.brand = $2 AND cdm.match_id IS NOT NULL`, [guildId, brand]);
         if (!rows.length) return;
+        if (g.ai_auto_commentary && g.commentary_channel_id) { // 4.4: the commentary booth recaps the show
+            await require('./commentary').autoDraft(guildId, brand).catch((e) => console.error('Commentary draft failed:', e.message));
+        }
+        if (!g.ai_auto_question) return;
         const lines = await require('./leagueDigest').matchLines(guildId, { ids: rows.map((r) => r.match_id), limit: 40 });
         const svc = require('./cardService');
         await sendToStaff(guildId, { kind: 'question', ref: `show:${brand}:${rows.map((r) => r.match_id).sort().join(',')}`, facts: `Show: ${svc.brandLabel(brand)}\nResults:\n${lines.join('\n')}` });

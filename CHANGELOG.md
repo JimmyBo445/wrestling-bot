@@ -1,5 +1,51 @@
 # Changelog
 
+## 4.4.0 — Story & presentation
+Things now happen *between* the matches. The card looks exactly the same; extras show where the stipulation goes.
+
+**🎟 Card extras** (🛠 Staff → 📅 Build a card → pick a match → 🎟 Extras)
+- ⭐ **Main event**, one per division.
+- 🎯 **Championship eliminator**: the winner becomes #1 contender automatically.
+- 📣 **Open challenge**.
+- 🧑‍⚖️ **Special guest referee / enforcer / manager**: any wrestler on the roster.
+- 😂 **Fun stipulations** for heated rivalries (Food Fight, Loser Becomes Winner's Butler, Dance Off…), or ✏️ type your own.
+- If a match has several extras, the line on the card picture wraps instead of being cut off.
+
+**🎭 Story** (🛠 Staff → 📂 More → 🎭 Story)
+- 💥 **Angles**: run-in/attack, betrayal, beatdown, show of respect, love story, break-up. Each one heats up the feud (hostile angles start one), goes on the feud timeline and the wrestler's page, gets a news post, and the commentary reacts.
+  - After approving a result there's a 💥 **Add an angle** button.
+  - A betrayal can turn the attacker heel/face in the same step.
+- 🤕 **Injury storylines are opt-in**: staff switch them on per wrestler once the player says okay. Only then can an angle injure them (with days out). Booking an injured wrestler only warns.
+- 🔄 **Turns**: heel, face or neutral. Announcement, profile ("Turned heel on…"), and the commentary booth reacts.
+- ⚖️ **Fines & suspensions**: an official Lil Jimmy announcement and a line on the profile. Story only, never blocks booking.
+- 💰 **Bounties** (staff only): pick the target and reward (title shot, PLE spot, momentum, contract bonus, something funny, bragging rights). When someone beats the target, staff get an "Award it?" button.
+- 🎞 **Previously on…**: an AI hype package for a feud, made when staff press the button.
+- 🏟 **Venues**: "Live from…" for each brand: pick one, type one, or let Lil Jimmy pick.
+- 🏆 **Grand Slam**: staff pick the titles once. Completing it is called out in the #ANDNEW post and on the profile.
+
+**🎙 Commentary booths**
+- When every match on a show is recorded, the booth writes a recap. Staff check it, then it posts in the new commentary channel.
+  - RAW: Ethan King & Magic Man.
+  - SmackDown: Demetrius Bartholomew & Paige Kylie.
+  - LuchaDerpy: Colby Ladner, Tre Tre Trizzy & Dre Dre Drizzy.
+- The recaps use the results, main events, venue, records and streaks, title defenses, and this week's angles and turns.
+- 🎙 **Recap now** buttons, and automatic recaps can be switched off.
+
+**📰 Title & contender posts** (news channel)
+- **#ANDNEW** posts by itself when a title changes hands.
+- **#ANDSTILL**: after a successful defense staff get a "Post #ANDSTILL?" prompt and choose each time.
+- **🎯 #1 CONTENDER** posts when a #1 contender match or eliminator is won.
+
+**📣 Open challenges** (🏠 Home → 📂 More → 🎭 Storylines)
+- Anyone issues one (it's announced). Someone in the same division accepts. Staff approve it in the approval channel with "Book it on RAW / SmackDown", and it's booked on the next card marked Open Challenge.
+- Both players get a DM.
+
+**Also**
+- 🎭 **Storylines** for members: open challenges, the bounty board and the latest angles.
+- 🎵 **Entrance themes** can be YouTube or Spotify links (other links are refused). Profiles show a 🎵 Listen link.
+- 📺 **Channels** has two new picks: 📰 News & announcements, and 🎙 Commentary.
+- Help → "How do I…" covers the new tools, and /liljimmy can open the Story screens.
+
 ## 4.3.0 — The big cleanup: a bot that explains itself
 Every main screen got simpler, and each one now says what it's for (💡 tips). Nothing was taken away: every slash command still works.
 

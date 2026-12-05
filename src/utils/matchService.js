@@ -235,6 +235,7 @@ async function logMatch(input) {
         stipulation: finalStip, finish, score: scoreText, rematch, tournament, walkoverDropped
     };
     require('./aiDrafts').afterMatch(guildId, out); // 3.22: title change / upset → AI draft for staff (only when AI is set up)
+    require('./titlePosts').afterMatch(guildId, out); // 4.4: #ANDNEW / #ANDSTILL / #1 CONTENDER / bounty prompts
     return out;
 }
 
