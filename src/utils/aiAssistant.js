@@ -10,8 +10,8 @@ const { systemFor } = require('./aiVoices');
 const { MATCH_CONFIG, CARD_BRANDS, FINISH_LABEL } = require('./constants');
 const { DIVISION_LABELS } = require('./discordHelpers');
 
-const MAX_STEPS = 6;
-const MAX_ACTIONS = 4;
+const MAX_STEPS = 14; // 4.2: more room to look around (command list, options, channels, data)
+const MAX_ACTIONS = 5; // one ✅ row each (Discord allows 5 rows)
 const HISTORY_MS = 30 * 60 * 1000;
 const history = new Map(); // `${guild}:${channel}` → { at, messages }
 
@@ -47,7 +47,15 @@ const READ_TOOLS = [
     { name: 'recent_results', description: 'Match results from the last N days (newest last), optionally for one division.', input_schema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 60 }, division: { type: 'string', enum: Object.keys(DIVISION_LABELS) } }, required: ['days'] } },
     { name: 'current_cards', description: 'What is booked on the RAW, SmackDown and LuchaDerpy cards right now.', input_schema: { type: 'object', properties: {} } },
     { name: 'storylines', description: 'The hottest rivalries (callouts, comebacks, contract signings, rematches, feuds) and the recent social media / interview talk.', input_schema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 60 } } } },
-    { name: 'inactive_wrestlers', description: 'Approved wrestlers who have not had a match in N days.', input_schema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 120 } }, required: ['days'] } }
+    { name: 'inactive_wrestlers', description: 'Approved wrestlers who have not had a match in N days.', input_schema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 120 } }, required: ['days'] } },
+    // 4.2: anything the bot can do
+    { name: 'list_commands', description: 'Every bot command and subcommand with what it does. Use it to find how to do something there is no specific tool for.', input_schema: { type: 'object', properties: {} } },
+    { name: 'command_options', description: 'The options of one command (all its subcommands): names, which are required, allowed values.', input_schema: { type: 'object', properties: { command: { type: 'string', description: 'e.g. team' } }, required: ['command'] } },
+    { name: 'database_tables', description: 'The league database tables and columns, for query_database.', input_schema: { type: 'object', properties: {} } },
+    { name: 'query_database', description: 'Run ONE read-only SQL SELECT on the league database (PostgreSQL) for anything the other lookups do not cover. Always filter by guild_id. At most 80 rows are returned.', input_schema: { type: 'object', properties: { sql: { type: 'string' } }, required: ['sql'] } },
+    { name: 'list_channels', description: 'The server\'s text channels (that the asking staff member can see).', input_schema: { type: 'object', properties: {} } },
+    { name: 'browse_screens', description: `See the bot's buttons and screens, the way staff use them, WITHOUT changing anything (preview mode: any press that would change something stops before it happens). Give a path of presses from a start screen: ${Object.entries(require('./aiScreens').STARTS).map(([k, v]) => `${k} = ${v}`).join(', ')}. Each later step must use an id from the CONTROLS of the screen before it. Use it for anything that has no command (many staff tools are buttons only: team management, character edits, settings, approvals...).`, input_schema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: 15, items: { type: 'object', properties: { press: { type: 'string', description: 'a button id' }, choose: { type: 'string', description: 'a menu id' }, values: { type: 'array', items: { type: 'string' } }, submit: { type: 'string', description: 'a form id' }, fields: { type: 'object', additionalProperties: true } } } } }, required: ['steps'] } },
+    { name: 'read_channel', description: 'Read the latest messages in a channel (oldest first), with message ids and who wrote them. E.g. to see team names people posted.', input_schema: { type: 'object', properties: { channel: { type: 'string', description: '#name, name, or id' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['channel'] } }
 ];
 
 const ACTION_TOOLS = [
@@ -61,10 +69,27 @@ const ACTION_TOOLS = [
     { name: 'propose_contract_signing', description: 'Propose a contract signing between two wrestlers.', input_schema: { type: 'object', properties: { wrestler1: { type: 'string' }, wrestler2: { type: 'string' }, stakes: { type: 'string' } }, required: ['wrestler1', 'wrestler2'] } },
     { name: 'propose_post', description: 'Propose posting an announcement as Lil Jimmy (the GM) or as Breaking News. Describe what to say; it is written in that voice.', input_schema: { type: 'object', properties: { voice: { type: 'string', enum: ['lil_jimmy', 'breaking_news'] }, what: { type: 'string' } }, required: ['voice', 'what'] } },
     { name: 'propose_rumor', description: 'Propose planting a rumor for the next Dirtsheets.', input_schema: { type: 'object', properties: { rumor: { type: 'string' }, name_names: { type: 'boolean' } }, required: ['rumor'] } },
-    { name: 'propose_contender', description: 'Propose naming the #1 contender for a title (a wrestler, or a tag team for tag titles).', input_schema: { type: 'object', properties: { title: { type: 'string' }, wrestler_or_team: { type: 'string' } }, required: ['title', 'wrestler_or_team'] } }
+    { name: 'propose_contender', description: 'Propose naming the #1 contender for a title (a wrestler, or a tag team for tag titles).', input_schema: { type: 'object', properties: { title: { type: 'string' }, wrestler_or_team: { type: 'string' } }, required: ['title', 'wrestler_or_team'] } },
+    // 4.2
+    { name: 'propose_commands', description: 'Propose running bot commands, exactly as staff would type them, for ANYTHING the other propose tools do not cover (teams, titles, wrestlers, results, cards, settings, tournaments, ...). Up to 20 steps behind ONE ✅ (e.g. creating several teams). Each step is checked now; fix any error you get back. Options use their exact names from command_options; for wrestlers, teams, titles etc. give the name.', input_schema: { type: 'object', properties: {
+        summary: { type: 'string', description: 'short label for the ✅ button, e.g. "Create 6 tag teams from #tag-team-signups"' },
+        steps: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', properties: { command: { type: 'string' }, group: { type: 'string', description: 'subcommand group, if the command has one' }, subcommand: { type: 'string' }, options: { type: 'object', additionalProperties: true } }, required: ['command'] } } }, required: ['summary', 'steps'] } },
+    { name: 'propose_clicks', description: 'Propose doing something through the bot\'s buttons: the full path of presses (from browse_screens) including the press that makes the change and any confirm button/form after it. Pressing ✅ replays it for real as that staff member.', input_schema: { type: 'object', properties: { summary: { type: 'string', description: 'short label for the ✅ button' }, steps: { type: 'array', minItems: 1, maxItems: 15, items: { type: 'object', properties: { press: { type: 'string', description: 'a button id' }, choose: { type: 'string', description: 'a menu id' }, values: { type: 'array', items: { type: 'string' } }, submit: { type: 'string', description: 'a form id' }, fields: { type: 'object', additionalProperties: true } } } } }, required: ['summary', 'steps'] } },
+    { name: 'propose_send_message', description: 'Propose posting a plain message as the bot in a channel (your exact text, no voice).', input_schema: { type: 'object', properties: { channel: { type: 'string' }, text: { type: 'string' } }, required: ['channel', 'text'] } },
+    { name: 'propose_edit_message', description: 'Propose editing one of the bot\'s own messages (id from read_channel).', input_schema: { type: 'object', properties: { channel: { type: 'string' }, message_id: { type: 'string' }, text: { type: 'string' } }, required: ['channel', 'message_id', 'text'] } },
+    { name: 'propose_delete_messages', description: 'Propose deleting messages in a channel (ids from read_channel, up to 50).', input_schema: { type: 'object', properties: { channel: { type: 'string' }, message_ids: { type: 'array', items: { type: 'string' } } }, required: ['channel', 'message_ids'] } }
 ];
 
-async function readTool(guildId, name, a) {
+async function readTool(guildId, name, a, ctx = {}) {
+    const C = require('./aiCommands');
+    const client = ai.getClient();
+    if (name === 'list_commands') return C.listCommands(client);
+    if (name === 'command_options') return C.commandOptions(client, a.command);
+    if (name === 'database_tables') return C.tables(client, guildId, ctx.userId);
+    if (name === 'query_database') return C.query(client, guildId, ctx.userId, a.sql);
+    if (name === 'list_channels') return C.listChannels(client, guildId, ctx.userId);
+    if (name === 'read_channel') return C.readChannel(client, guildId, ctx.userId, a.channel, a.limit);
+    if (name === 'browse_screens') return require('./aiScreens').browse(client, guildId, ctx.userId, ctx.channelId, a.steps);
     if (name === 'find_wrestlers') {
         const { rows } = await pool.query(
             `SELECT c.name, c.division, c.status, u.username,
@@ -157,9 +182,35 @@ async function readTool(guildId, name, a) {
 // ----------------------------------------------------------------------------- proposals
 
 /** Checks a proposed action now (so the AI can fix mistakes) and saves it. Returns { id, summary }. */
-async function propose(guildId, userId, name, a) {
+async function propose(guildId, userId, name, a, ctx = {}) {
     let kind, args, summary;
-    if (name === 'propose_add_match') {
+    const C = require('./aiCommands');
+    if (name === 'propose_commands') {
+        const steps = (a.steps || []).slice(0, C.MAX_STEPS);
+        if (!steps.length) throw new UserError('No steps.');
+        const ready = [];
+        for (const [n, st] of steps.entries()) {
+            try { ready.push(await C.prepareStep(ai.getClient(), guildId, userId, ctx.channelId, st)); }
+            catch (e) { throw new UserError(`Step ${n + 1} (/${[st.command, st.group, st.subcommand].filter(Boolean).join(' ')}): ${e.message}`); }
+        }
+        kind = 'commands'; args = { steps: ready };
+        summary = clip(a.summary || ready[0].shown, 90) + (ready.length > 1 && !/\d/.test(a.summary || '') ? ` (${ready.length} steps)` : '');
+        const { rows } = await pool.query(`INSERT INTO ai_actions (guild_id, kind, args, summary, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [guildId, kind, JSON.stringify(args), summary, userId]);
+        return { id: rows[0].id, summary, detail: ready.map((r, i) => `${i + 1}. ${r.shown}`).join('\n') };
+    }
+    if (name === 'propose_clicks') {
+        const steps = (a.steps || []).slice(0, 15);
+        const chk = await require('./aiScreens').check(ai.getClient(), guildId, userId, ctx.channelId, steps);
+        kind = 'clicks'; args = { steps };
+        summary = clip(a.summary || 'Do it through the buttons', 90);
+        const { rows } = await pool.query(`INSERT INTO ai_actions (guild_id, kind, args, summary, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [guildId, kind, JSON.stringify(args), summary, userId]);
+        return { id: rows[0].id, summary, note: chk.note };
+    }
+    const MSG = { propose_send_message: 'send', propose_edit_message: 'edit', propose_delete_messages: 'delete' };
+    if (MSG[name]) {
+        const p = await C.prepareMessage(ai.getClient(), guildId, userId, MSG[name], a);
+        kind = `msg_${MSG[name]}`; args = p.args; summary = p.summary;
+    } else if (name === 'propose_add_match') {
         const cfg = MATCH_CONFIG[a.match_type];
         if (!cfg) throw new UserError('Unknown match type.');
         const ws = [];
@@ -204,14 +255,29 @@ async function propose(guildId, userId, name, a) {
 }
 
 /** ✅ Do it: carries out a proposed action. Returns a short result line. */
-async function runAction(client, guildId, id, userId) {
+async function runAction(client, guildId, id, userId, channelId) {
     const { rows } = await pool.query(`UPDATE ai_actions SET status = 'running', decided_by = $3 WHERE id = $1 AND guild_id = $2 AND status = 'pending' RETURNING *`, [id, guildId, userId]);
     const act = rows[0];
     if (!act) throw new UserError('That was already handled.');
     const a = act.args;
     let result;
     try {
-        if (act.kind === 'add_match') {
+        if (act.kind === 'commands') {
+            const C = require('./aiCommands');
+            const lines = [];
+            const steps = a.steps || [];
+            for (const [n, st] of steps.entries()) {
+                try { lines.push((await C.runStep(client, guildId, userId, channelId, st, n + 1, steps.length)).line); }
+                catch (e) { lines.push(`${n + 1}. ⚠️ ${clip(st.shown, 120)} → ${e instanceof UserError ? e.message : 'something went wrong'}`); if (!(e instanceof UserError)) console.error('AI command step failed:', e); }
+            }
+            const bad = lines.filter((l) => l.includes('⚠️')).length;
+            result = `${bad ? (bad === lines.length ? '⚠️' : '☑️') : '✅'} ${act.summary}${steps.length > 1 ? `: ${steps.length - bad}/${steps.length} worked` : ''}${bad ? `\n${lines.filter((l) => l.includes('⚠️')).join('\n')}` : ''}`;
+        } else if (act.kind === 'clicks') {
+            const r = await require('./aiScreens').doIt(client, guildId, userId, channelId, a.steps || []);
+            result = r.ok ? `✅ ${act.summary}` : `⚠️ ${act.summary}: ${r.line}`;
+        } else if (act.kind.startsWith('msg_')) {
+            result = await require('./aiCommands').runMessage(client, guildId, userId, act.kind.slice(4), a);
+        } else if (act.kind === 'add_match') {
             const svc = require('./cardService');
             const r = await svc.addMatchToCard(guildId, a.brand, { matchType: a.matchType, characterIds: a.characterIds, titleId: a.titleId, contenderTitleId: a.contenderTitleId, stipulation: a.stipulation, createdBy: userId, allowTwice: a.allowTwice });
             result = `✅ Added as ${divName(r.division)} match ${r.number}.${r.warnings?.length ? ` ⚠️ ${r.warnings.join(' ')}` : ''}`;
@@ -258,6 +324,19 @@ async function cancelAction(guildId, id, userId) {
 
 // ----------------------------------------------------------------------------- the conversation
 
+// 4.2: what it can do beyond the specific tools
+const POWERS = (guildId) => [
+    'You can do ANYTHING the bot can do, so never say you can\'t. Pick the best route:',
+    '- A specific propose_* tool when one fits (matches, interviews, posts, rumors, contenders).',
+    '- Many staff tools are buttons only (team and faction management, editing wrestlers, settings, approvals, cards). Use browse_screens to find the path (it never changes anything), then propose_clicks with the full path.',
+    '- Or propose_commands: call list_commands to find the command, command_options for its exact option names, then propose the steps. One ✅ can hold up to 20 steps, so batch similar work (e.g. one step per team).',
+    `- Questions the lookups don't answer: database_tables, then query_database (always WHERE guild_id = '${guildId}').`,
+    '- Channel messages: list_channels / read_channel to read; propose_send_message, propose_edit_message, propose_delete_messages to change.',
+    '- Registering teams people posted in a channel: read_channel, match each post to existing wrestlers (find_wrestlers or query_database), then one propose_commands with a /team create step per team. List any post you could not match and why. Removing or changing teams is on the buttons: 🏠 Home → 👥 Teams & Factions (browse_screens to find it).',
+    'Every change waits for a staff ✅, and runs as the staff member who presses it with their normal permissions.',
+    'If a step comes back with an error, fix it and propose again rather than giving up.'
+].join('\n');
+
 /** Answers a staff message. Returns { text, actions: [{ id, summary }] }. */
 async function ask(guildId, channelId, userId, question) {
     const key = `${guildId}:${channelId}`;
@@ -266,7 +345,7 @@ async function ask(guildId, channelId, userId, question) {
     const past = h && Date.now() - h.at < HISTORY_MS ? h.messages : [];
     const { rows } = await pool.query(`SELECT ai_lore FROM guilds WHERE guild_id = $1`, [guildId]);
     const today = new Date().toDateString();
-    const system = `${systemFor('assistant', rows[0]?.ai_lore)}\n\nToday is ${today}. Divisions: ${Object.entries(DIVISION_LABELS).map(([k, v]) => `${k} = ${v}`).join(', ')}. Shows: ${Object.entries(CARD_BRANDS).map(([k, v]) => `${k} = ${v.name}`).join(', ')}. Finishes: ${Object.values(FINISH_LABEL).join(', ')}.`;
+    const system = `${systemFor('assistant', rows[0]?.ai_lore)}\n\nToday is ${today}. Divisions: ${Object.entries(DIVISION_LABELS).map(([k, v]) => `${k} = ${v}`).join(', ')}. Shows: ${Object.entries(CARD_BRANDS).map(([k, v]) => `${k} = ${v.name}`).join(', ')}. Finishes: ${Object.values(FINISH_LABEL).join(', ')}.\n\n${POWERS(guildId)}`;
     const messages = [...past, { role: 'user', content: question }];
     const actions = [];
     let text = '';
@@ -283,16 +362,16 @@ async function ask(guildId, channelId, userId, question) {
                 if (u.name.startsWith('propose_')) {
                     if (actions.length >= MAX_ACTIONS) out = `Not saved: at most ${MAX_ACTIONS} actions at a time.`;
                     else {
-                        const p = await propose(guildId, userId, u.name, u.input || {});
+                        const p = await propose(guildId, userId, u.name, u.input || {}, { channelId });
                         actions.push(p);
-                        out = `Ready for staff to confirm (not done yet): ${p.summary}`;
+                        out = `Ready for staff to confirm (not done yet): ${p.summary}${p.detail ? `\n${p.detail}` : ''}${p.note ? `\n(${p.note})` : ''}`;
                     }
-                } else out = await readTool(guildId, u.name, u.input || {});
+                } else out = await readTool(guildId, u.name, u.input || {}, { userId, channelId });
             } catch (e) {
                 if (!(e instanceof UserError)) console.error('AI tool failed:', u.name, e);
                 out = `Error: ${e instanceof UserError ? e.message : 'that lookup failed'}`;
             }
-            results.push({ type: 'tool_result', tool_use_id: u.id, content: clip(out, 12000) });
+            results.push({ type: 'tool_result', tool_use_id: u.id, content: clip(out, u.name === 'database_tables' || u.name === 'list_commands' || u.name === 'read_channel' || u.name === 'browse_screens' ? 24000 : 12000) });
         }
         messages.push({ role: 'user', content: results });
     }
@@ -302,4 +381,4 @@ async function ask(guildId, channelId, userId, question) {
     return { text, actions };
 }
 
-module.exports = { ask, runAction, cancelAction, propose, readTool, READ_TOOLS, ACTION_TOOLS, history };
+module.exports = { ask, runAction, cancelAction, propose, readTool, READ_TOOLS, ACTION_TOOLS, history, POWERS };

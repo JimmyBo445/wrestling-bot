@@ -60,6 +60,7 @@ Everything the AI writes is a **draft** that staff check first (✅ Post, 🔄 T
 - **💵 Budget**: a monthly cap ($15 by default). When it's used, the AI rests until the 1st; the rest of the bot keeps working.
 - **🎤 Jimmy Jefferson interviews and 🎟 contract signings** (staff send them; players answer within 30 minutes in the promo channel), **📱 social posts** with callouts (🙋 My Wrestlers → 📱 Post), **📰 The Dirtsheets** (daily 7pm draft, plant rumors), **📬 Lil Jimmy's mailbag** (Home → 📬 Ask Lil Jimmy).
 - **4.0:** **🤖 `/liljimmy`** (staff AI assistant in its own channel: ask about the league or have it do things, with a ✅ confirm), **🔥 Storylines**, feud alerts, **🏢 Lil Jimmy's office** (player tips for the Dirtsheets), **🎬 Backstage segments**, **📺 FNLW Weekly**, **🏆 Title shot candidates**, **📢 Team statements**.
+- **4.2:** `/liljimmy` can do anything the bot can: any command, any button (it looks around in a preview mode that can't change anything), read-only league data questions, reading/posting/editing/deleting messages, and registering teams people posted in a channel. Every change still waits for a staff ✅.
 Settings: 🛠 Staff → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels. Drafts go to the staff channel (📺 Channels → Staff reminders & bot alerts).
 
 ## Setup (first time)

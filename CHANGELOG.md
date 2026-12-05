@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.2.0 — /liljimmy can do anything the bot can
+Ask /liljimmy for anything. It figures out how, and every change still waits for your ✅.
+
+- **Every command.** It reads the bot's own command list and fills a command in the way you would. Names are matched like the `/` menu lists. Several steps can sit behind **one ✅**, e.g. "create these 6 teams". If one step fails, the others still run and it tells you which failed.
+- **Every button.** Lots of staff tools are buttons only (team and faction management, editing wrestlers, settings, approvals). It can look through every screen in **preview mode**, where nothing can change: the database is read-only and Discord changes are refused. Once it finds the right buttons, it offers them with ✅, and pressing ✅ does it for real.
+- **Any question.** It can read anything in the league's data (read only). AI spending stays visible to the server owner only.
+- **Messages.** It can read a channel, post a message, edit the bot's own messages, and delete messages. It only uses channels you can see, with your permissions.
+- **Teams from a channel.** Say "register the teams people posted in #tag-teams". It reads the posts, matches them to wrestlers, and offers one ✅ for all of them. It also lists any post it couldn't match.
+- Everything runs as the staff member who presses ✅, with that person's normal permissions.
+- Up to 5 ✅ rows per answer (was 4).
+- **To read other people's messages**, Discord needs a switch: Developer Portal → your app → Bot → **Message Content Intent** → on → Save. /liljimmy tells you if it's off.
+- No database changes.
+
 ## 4.1.0 — Tidier buttons
 Every main screen is now laid out in rows by topic, and everything is still one tap away.
 

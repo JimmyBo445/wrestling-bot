@@ -10,21 +10,22 @@ const data = new SlashCommandBuilder()
     .setDescription('[Staff] Ask the AI about the league, or have it do things for you (you confirm first)')
     .setDMPermission(false)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addStringOption((o) => o.setName('ask').setDescription('e.g. who deserves a US title shot? / put Roman vs Cody on RAW / reset').setRequired(true).setMaxLength(1500));
+    .addStringOption((o) => o.setName('ask').setDescription('Anything: questions, booking, teams, titles, posts, cleanup... You confirm every change. / reset').setRequired(true).setMaxLength(1500));
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** A ✅ Do it / ✖ row for each proposed action (at most 4). */
+/** A ✅ Do it / ✖ row for each proposed action (at most 5). */
 function actionRows(actions) {
-    return actions.slice(0, 4).map((a) => new ActionRowBuilder().addComponents(
+    return actions.slice(0, 5).map((a) => new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`ui:la:y:${a.id}`).setLabel(clip(`✅ ${a.summary}`, 80)).setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId(`ui:la:n:${a.id}`).setLabel('✖').setStyle(ButtonStyle.Secondary)));
 }
 
 /** The answer, with a ✅ Do it / ✖ row for each proposed action. */
 function answerPayload(question, text, actions, userId) {
+    const steps = actions.filter((a) => a.detail).map((a) => `**${a.summary}**\n${a.detail}`).join('\n\n');
     const embed = new EmbedBuilder().setColor(0x5865F2).setAuthor({ name: '🤖 Lil Jimmy · staff assistant' })
-        .setDescription(clip(text, 4000)).setFooter({ text: `Asked: ${clip(question, 150)}` });
+        .setDescription(clip(steps ? `${text}\n\n📋 ${steps}` : text, 4000)).setFooter({ text: `Asked: ${clip(question, 150)}` });
     const components = actionRows(actions);
     return { content: actions.length ? `<@${userId}>, nothing happens until you press ✅.` : null, embeds: [embed], components, allowedMentions: { parse: [] } };
 }

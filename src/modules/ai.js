@@ -597,11 +597,12 @@ async function titleCandidatesScreen(interaction, titleId, work = null) {
 
 async function handleAssistantButton(interaction, a, id) {
     requireAdmin(interaction, 'confirm /liljimmy actions');
+    if (a === 'f') return interaction.showModal(require('../utils/aiCommands').takeForm(id)); // 4.2: a command that needs a form
     const asst = require('../utils/aiAssistant');
     await interaction.deferUpdate();
     let line;
     try {
-        if (a === 'y') line = (await asst.runAction(interaction.client, interaction.guildId, id, interaction.user.id)).result;
+        if (a === 'y') line = (await asst.runAction(interaction.client, interaction.guildId, id, interaction.user.id, interaction.channelId)).result;
         else { const act = await asst.cancelAction(interaction.guildId, id, interaction.user.id); line = `✖ Cancelled: ${act.summary}`; }
     } catch (e) { if (!(e instanceof UserError)) throw e; line = `⚠️ ${e.message}`; }
     // rebuild the buttons for whatever is still waiting
