@@ -150,7 +150,7 @@ async function submitReport(interaction, { draftId, position, code, finish = nul
     const posted = await postForStaff(interaction, report, proof, Boolean(mine[0]));
     const others = await pendingSiblings(report);
     const clash = others.some((o) => o.result_code !== report.result_code);
-    return `📝 Sent! **${outcomeLabel(m, code)}** in ${where(m)} is waiting for staff to approve it${posted ? '' : ' (they\'ll see it in Staff Tools → 📝 Reported results)'}.`
+    return `📝 Sent! **${outcomeLabel(m, code)}** in ${where(m)} is waiting for staff to approve it${posted ? '' : ' (they\'ll see it in 🛠 Staff → 📝 Reported)'}.`
         + `${clash ? '\n⚠️ Someone else in this match reported a different result, so staff will check both.' : ''}\nYou'll get a DM when it's approved or denied.`;
 }
 
@@ -349,7 +349,7 @@ async function staffList(interaction, notice = null) {
     const components = [];
     if (rows.length) components.push(row(new StringSelectMenuBuilder().setCustomId('ui:rr:pick').setPlaceholder('Open a report')
         .addOptions(named.map((r) => ({ label: clip(`#${r.id} ${vsText(r)}`, 100), description: clip(outcomeLabel(r, r.result_code), 100), value: String(r.id) })))));
-    components.push(row(btn('ui:h:staff', '◀ Staff Tools'), homeRow().components[0]));
+    components.push(row(btn('ui:h:staff', '◀ Staff'), homeRow().components[0]));
     return show(interaction, { content: notice, embeds: [embed], components });
 }
 

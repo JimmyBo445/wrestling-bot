@@ -78,7 +78,7 @@ function parseQuestions(text, n = 3) {
  */
 async function startInterview(client, guildId, { characterIds, kind = 'interview', topic = '', matchId = null, parentId = null, createdBy }) {
     const g = await guild(guildId);
-    if (!g.ai_promo_channel_id) throw new UserError('Pick the promo channel first: 🛠 Admin panel → 🤖 AI & Lil Jimmy → ⚙️ Settings.');
+    if (!g.ai_promo_channel_id) throw new UserError('Pick the promo channel first: 🛠 Staff → 🤖 AI & Lil Jimmy → ⚙️ Settings.');
     const cs = await chars(guildId, characterIds);
     if (cs.length !== characterIds.length) throw new UserError('I couldn\'t find that wrestler.');
     if (kind === 'contract' && String(cs[0].id) === String(cs[1].id)) throw new UserError('Pick two different wrestlers.');

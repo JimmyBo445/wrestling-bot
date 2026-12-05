@@ -5,14 +5,14 @@ const { pool } = require('../db/pool');
 
 const HOME = {
     home: '/fnlw home', champs: 'Champions', show: 'Next show', results: 'Results', roster: 'Roster', mine: 'My wrestlers', help: 'Help menu',
-    staff: 'Staff Tools', pending: 'Approvals', card: 'Card screen', watch: 'Title watch', stand: 'Standings', stats: 'Stats', legacy: 'Legacy',
+    staff: 'Staff', pending: 'Approvals', card: 'Card screen', watch: 'Title watch', stand: 'Standings', stats: 'Stats', legacy: 'Legacy',
     teams: 'Teams', feuds: 'Feuds', tourn: 'Tournaments', contract: 'Contracts'
 };
 const KIND = {
     sx: 'Stats', sd: 'Standings', lx: 'Legacy', tf: 'Teams', tn: 'Tournaments', m: 'Result buttons (⭐ / 🛠)', k: 'Contracts', mw: 'Edit a wrestler',
     fd: 'Feuds', ch: 'Channels (staff)', hi: 'Hall of Fame & injuries', md: 'Forms', uf: 'Unfinished matches (staff)', ws: 'Wrestler staff buttons', vx: 'Vote staff buttons',
     rp: 'Report a result', rpm: 'Report a result', rr: 'Reported results (staff)', rrm: 'Reported results (staff)', rrd: 'Reported results (staff)',
-    ad: 'Admin panel', adm: 'Admin panel', bk: 'Signups & booking', bkm: 'Signups & booking', ct: 'Card tools (staff)', ctm: 'Card tools (staff)', cs: 'Championship buttons',
+    ad: 'Staff hub', adm: 'Staff hub', bk: 'Signups & booking', bkm: 'Signups & booking', ct: 'Card tools (staff)', ctm: 'Card tools (staff)', cs: 'Championship buttons',
     sv: 'Compare players', lz: 'Legacy (staff)', lzm: 'Legacy (staff)', nm: 'Nominate', dr: 'Roster cards', kb: 'Contract bonuses', kbm: 'Contract bonuses',
     pl: 'PLEs', plm: 'PLEs', tt: 'Title manage (staff)', ttm: 'Title manage (staff)', mr: 'My requests', mk: 'Make a custom wrestler', mkm: 'Make a custom wrestler', rq: 'Request a character', sw: 'Switch character', mp: 'Menu post (staff)',
     us: 'Bot usage (staff)', av: 'Award vote', w: 'Wrestler screen', pg: 'Wrestler picker', pk: 'Wrestler picker', belt: 'Belt menu', help: 'Help menu', r: 'Roster', lg: 'Legacy'

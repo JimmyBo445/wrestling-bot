@@ -30,7 +30,7 @@ const last = (i) => i.responses.at(-1);
     await t('/fnlw opens a private home menu; members don\'t get Staff Tools, admins do', async () => {
         let i = await run('fnlw', null, {}, PLAYER);
         assert.strictEqual(i.responses[0].p.flags & 64, 64, 'private');
-        assert.match(ids(i), /ui:h:champs.*ui:h:show.*ui:h:results.*ui:h:roster.*ui:h:mine.*ui:h:help/);
+        assert.match(ids(i), /ui:h:champs.*ui:h:show.*ui:h:results.*ui:h:mine.*ui:h:help.*ui:h:roster/);
         assert.doesNotMatch(ids(i), /ui:h:staff/);
         i = await run('fnlw', null, {}, ADM);
         assert.match(ids(i), /ui:h:staff/);
@@ -69,7 +69,7 @@ const last = (i) => i.responses.at(-1);
         i = await click('ui:h:pending', { message: PRIVATE, admin: false, user: 'u1' });
         assert.match(text(i), /Only admins and staff/);
         i = await click('ui:h:staff', { message: PRIVATE });
-        assert.match(text(i), /Staff Tools.*Waiting for approval:\*\* 0/s);
+        assert.match(text(i), /🛠 Staff.*Nothing waiting on you/s);
         i = await click('ui:h:watch', { message: PRIVATE });
         assert.ok(!isErr(i), text(i));
         assert.strictEqual(i.responses[0].p?.flags & 64 || 64, 64);

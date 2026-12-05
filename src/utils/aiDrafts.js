@@ -131,7 +131,7 @@ async function staffPayload(d, notice = null) {
     const canSwitch = !['dirt', 'mailbag', 'segment', 'weekly'].includes(d.kind);
     if (d.kind === 'mailbag' && d.extra?.question) embed.setDescription(`**Question:** ${d.extra.question}\n\n${d.body || '_empty_'}`);
     return {
-        content: [notice, ch ? `Posts in <#${ch}>.` : '⚠️ Pick a channel first: 🛠 Admin panel → 🤖 AI & Lil Jimmy.'].filter(Boolean).join('\n'),
+        content: [notice, ch ? `Posts in <#${ch}>.` : '⚠️ Pick a channel first: 🛠 Staff → 🤖 AI & Lil Jimmy.'].filter(Boolean).join('\n'),
         embeds: [embed],
         components: [row(
             btn(`ui:aid:p:${d.id}`, '✅ Post', ButtonStyle.Success, !ch),
@@ -178,7 +178,7 @@ async function postDraft(client, guildId, id, userId) {
     if (d.status !== 'pending') throw new UserError(d.status === 'posted' ? 'That one was already posted.' : 'That draft was skipped.');
     const g = await guild(guildId);
     const chId = channelFor(g, d.voice);
-    if (!chId) throw new UserError('Pick a channel first: 🛠 Admin panel → 🤖 AI & Lil Jimmy.');
+    if (!chId) throw new UserError('Pick a channel first: 🛠 Staff → 🤖 AI & Lil Jimmy.');
     const ch = await client.channels.fetch(chId).catch(() => null);
     if (!ch?.send) throw new UserError(`I can't post in <#${chId}>. Check I can see it and send messages there.`);
     const { rowCount } = await pool.query(`UPDATE ai_drafts SET status = 'posted', decided_by = $3, decided_at = now(), posted_channel_id = $4 WHERE id = $1 AND guild_id = $2 AND status = 'pending'`, [id, guildId, userId, chId]);

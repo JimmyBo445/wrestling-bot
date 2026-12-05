@@ -252,7 +252,7 @@ const subs = (name) => (require('./mock').client.commands.get(name).data.toJSON(
 
     await t('Staff Tools links the admin panel and signups; help mentions /admin panel', async () => {
         const i = await click('ui:h:staff', priv(ADM));
-        assert.ok(ids(i).includes('ui:ad:h') && ids(i).includes('ui:bk:h'));
+        assert.ok(ids(i).includes('ui:ad:st') && ids(i).includes('ui:bk:h')); // 4.1: one staff hub
         const h = await run('help', null, { command: 'admin' }, ADM);
         assert.match(text(h), /\/admin panel/);
     });

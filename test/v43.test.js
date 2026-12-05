@@ -52,7 +52,7 @@ const guildRow = async () => (await q(`select * from guilds where guild_id=$1`, 
     await t('staff see the list in Staff Tools and can ping from it; players can\'t', async () => {
         let i = await click('ui:h:staff', priv(ADM));
         assert.ok(ids(i).includes('ui:uf:h'));
-        assert.match(JSON.stringify(i.responses.at(-1).p.components.map((r) => r.toJSON())), /Unfinished matches \(2\)/);
+        assert.match(JSON.stringify(i.responses.at(-1).p.components.map((r) => r.toJSON())), /Unfinished \(2\)/);
         i = await click('ui:uf:h', priv(ADM));
         assert.match(text(i), /Unfinished matches \(2\)/);
         assert.match(text(i), /Ace\*\* vs \*\*Bolt/);

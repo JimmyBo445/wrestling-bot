@@ -20,25 +20,23 @@ const daysSince = (d) => Math.max(0, Math.floor((Date.now() - new Date(d).getTim
 
 function homePayload(interaction, serverName) {
     const admin = isAdmin(interaction);
+    // 4.1: grouped rows: 🗓 shows · 🙋 you · 🏟 the league
     const embed = new EmbedBuilder().setColor(0xC0392B).setTitle(`${serverName || 'FNLW'} · Home`)
         .setDescription([
             'Tap a button. Everything here is private: only you see it.',
             '',
-            '🏆 **Champions** · 📅 **Next Show** · 📰 **Results** · 📈 **Standings**',
-            '📋 **Roster** (plus Hall of Fame and injuries) · 🙋 **My Wrestlers** (edit yours here)',
-            '📊 **Stats** for any wrestler · 🎖 **Legacy** honor roll and award votes',
-            '👥 **Teams & Factions** · 🔥 **Feuds** · 🏟 **Tournaments** · 📝 **Contracts**',
-            '🗞 **Catch me up**: what happened while you were away · 🏢 **Lil Jimmy\'s office**: ask the GM, tip the Dirtsheets',
-            '📱 Post on social media as your wrestler: 🙋 My Wrestlers → 📱 Post',
-            '❓ **Help**: how to use the bot',
-            admin ? '🛠 **Staff Tools**: approvals, cards, titles, channels. Staff also get edit buttons inside every section.' : null
+            '🗓 **Shows** (row 1): 🏆 Champions · 📅 Next Show · 📰 Results · 🗞 Catch me up · 🏟 Tournaments',
+            '🙋 **You** (row 2): 🙋 My Wrestlers (edit, 📱 post, switch) · 🏢 Lil Jimmy\'s office (ask the GM, tip the Dirtsheets) · 📝 Contracts · 🎖 Legacy · ❓ Help',
+            '🏟 **The league** (row 3): 📋 Roster (plus Hall of Fame and injuries) · 📈 Standings · 📊 Stats · 👥 Teams & Factions · 🔥 Feuds',
+            admin ? '\n🛠 **Staff** (row 4): approvals, cards, AI, settings, everything staff.' : null
         ].filter((x) => x !== null).join('\n'));
+    const P = ButtonStyle.Primary, G = ButtonStyle.Success, S = ButtonStyle.Secondary;
     const rows = [
-        row(btn('ui:h:champs', '🏆 Champions', ButtonStyle.Primary), btn('ui:h:show', '📅 Next Show', ButtonStyle.Primary), btn('ui:h:results', '📰 Results', ButtonStyle.Primary), btn('ui:h:stand', '📈 Standings', ButtonStyle.Primary), btn('ui:cu:h', '🗞 Catch me up', ButtonStyle.Primary)),
-        row(btn('ui:h:roster', '📋 Roster'), btn('ui:h:mine', '🙋 My Wrestlers'), btn('ui:h:stats', '📊 Stats'), btn('ui:h:legacy', '🎖 Legacy'), btn('ui:mb:o', '🏢 Lil Jimmy\'s office')),
-        row(btn('ui:h:teams', '👥 Teams & Factions'), btn('ui:h:feuds', '🔥 Feuds'), btn('ui:h:tourn', '🏟 Tournaments'), btn('ui:h:contract', '📝 Contracts'), btn('ui:h:help', '❓ Help'))
+        row(btn('ui:h:champs', '🏆 Champions', P), btn('ui:h:show', '📅 Next Show', P), btn('ui:h:results', '📰 Results', P), btn('ui:cu:h', '🗞 Catch me up', P), btn('ui:h:tourn', '🏟 Tournaments', P)),
+        row(btn('ui:h:mine', '🙋 My Wrestlers', G), btn('ui:mb:o', '🏢 Lil Jimmy\'s office', G), btn('ui:h:contract', '📝 Contracts', G), btn('ui:h:legacy', '🎖 Legacy', G), btn('ui:h:help', '❓ Help', G)),
+        row(btn('ui:h:roster', '📋 Roster', S), btn('ui:h:stand', '📈 Standings', S), btn('ui:h:stats', '📊 Stats', S), btn('ui:h:teams', '👥 Teams & Factions', S), btn('ui:h:feuds', '🔥 Feuds', S))
     ];
-    if (admin) rows.push(row(btn('ui:h:staff', '🛠 Staff Tools', ButtonStyle.Success)));
+    if (admin) rows.push(row(btn('ui:h:staff', '🛠 Staff', ButtonStyle.Danger)));
     return { embeds: [embed], components: rows, allowedMentions: NOPING };
 }
 
@@ -111,30 +109,38 @@ async function resultsPayload(guildId) {
     return { embeds: [embed] };
 }
 
+/** 4.1: the one staff hub (Staff Tools and the Admin panel merged). Grouped rows; the first row is what's waiting on you. */
 async function staffPayload(interaction) {
     const guildId = interaction.guildId;
     const { rows: p } = await pool.query(`SELECT COUNT(*)::int AS n FROM pending_requests WHERE guild_id = $1 AND status = 'pending'`, [guildId]);
-    const { rows: tzr } = await pool.query(`SELECT tz FROM guilds WHERE guild_id = $1`, [guildId]);
+    const { rows: g } = await pool.query(`SELECT tz, staff_role_id FROM guilds WHERE guild_id = $1`, [guildId]);
     const reported = await require('./reports').pendingCount(guildId);
-    const unfinished = (await require('../utils/unfinished').listUnfinished(guildId, require('../utils/titleWatch').localNow(tzr[0]?.tz).date)).length;
-    const embed = new EmbedBuilder().setColor(0x2ECC71).setTitle('🛠 Staff Tools').setDescription([
-        `**Waiting for approval:** ${p[0].n}`,
+    const unfinished = (await require('../utils/unfinished').listUnfinished(guildId, require('../utils/titleWatch').localNow(g[0]?.tz).date)).length;
+    const waiting = p[0].n + reported + unfinished;
+    const P = ButtonStyle.Primary, D = ButtonStyle.Danger, S = ButtonStyle.Secondary, G = ButtonStyle.Success;
+    const embed = new EmbedBuilder().setColor(0x2ECC71).setTitle('🛠 Staff').setDescription([
+        waiting ? `📥 **Waiting on you:** ${p[0].n} approval${p[0].n === 1 ? '' : 's'} · ${reported} reported result${reported === 1 ? '' : 's'} · ${unfinished} unfinished match${unfinished === 1 ? '' : 'es'}` : '✅ **Nothing waiting on you.**',
         '',
-        '**Shows:** `/card view` → the card with buttons. 🧰 More tools there: auto-build, schedule, recap, MOTN vote, clear',
-        '**Signups:** `/booking signups` · **Settings and more:** `/admin panel` (🛠 Admin panel below)',
-        '**Results:** `/match log` (any match type) or the 🎬 Record result button in `/card view` · `/fnlw` → Results → 🎟 tags a PLE',
-        '**Legacy:** `/legacy` → 🎖 Give accolade · 🗳 Open a vote · 🏷 Award names',
-        '**Titles:** `/title manage` → pick a belt: log match, contender, vacate, interim, fix reigns',
-        '**People:** `/character assign` · 🛠 Staff on a wrestler (`/whois`) · `/team create`'
+        '📥 **Row 1, today:** approvals, reported results, unfinished matches, signups, title watch',
+        '📋 **Row 2, shows & content:** the three cards, 🤖 AI & Lil Jimmy, 📰 newsletter',
+        '⚙️ **Row 3, settings:** channels, rules, staff role, history channel, all settings',
+        '📊 **Row 4, records & tools:** staff report, monthly awards, audit log, bot usage, backup',
+        '',
+        `👮 Staff role: ${g[0]?.staff_role_id ? `<@&${g[0].staff_role_id}>` : 'not set (only Manage Server)'} · 🕒 ${g[0]?.tz || 'UTC'}`,
+        '_Also: `/title manage` for belts · `/legacy` for accolades · `/match log` · 🛠 Staff on any wrestler (`/whois`)_'
     ].join('\n'));
     return {
         embeds: [embed],
-        components: [row(
-            btn('ui:h:pending', `📥 Approvals (${p[0].n})`, ButtonStyle.Primary, p[0].n === 0),
-            btn('ui:h:card:raw', '🟥 RAW card'), btn('ui:h:card:smackdown', '🟦 SmackDown card'), btn('ui:h:watch', '⏱ Title watch'), btn('ui:ch:h', '📺 Channels')),
-            row(btn('ui:uf:h', `⏳ Unfinished matches (${unfinished})`, unfinished ? ButtonStyle.Danger : ButtonStyle.Secondary),
-                btn('ui:rr:list', `📝 Reported results (${reported})`, reported ? ButtonStyle.Danger : ButtonStyle.Secondary),
-                btn('ui:ad:h', '🛠 Admin panel', ButtonStyle.Primary), btn('ui:bk:h', '📝 Signups'))]
+        components: [
+            row(btn('ui:h:pending', `📥 Approvals (${p[0].n})`, p[0].n ? P : S, p[0].n === 0),
+                btn('ui:rr:list', `📝 Reported (${reported})`, reported ? D : S), btn('ui:uf:h', `⏳ Unfinished (${unfinished})`, unfinished ? D : S),
+                btn('ui:bk:h', '📝 Signups'), btn('ui:h:watch', '⏱ Title watch')),
+            row(btn('ui:h:card:raw', '🟥 RAW card'), btn('ui:h:card:smackdown', '🟦 SmackDown card'), btn('ui:h:card:luchaderpy', '🟣 LuchaDerpy card'),
+                btn('ui:ai:h', '🤖 AI & Lil Jimmy', G), btn('ui:ad:nl', '📰 Newsletter')),
+            row(btn('ui:ch:h', '📺 Channels'), btn('ui:ad:ru', '📜 Rules'), btn('ui:ad:sr', '👮 Staff role'), btn('ui:ad:hi', '🏆 History channel'), btn('ui:ad:st', '⚙️ All settings')),
+            row(btn('ui:ad:rp', '📊 Staff report'), btn('ui:ad:ma', '🏅 Monthly awards'), btn('ui:ad:au', '📒 Audit log'), btn('ui:us:7', '📈 Bot usage'), btn('ui:ad:dt', '💾 Backup & import')),
+            row(btn('ui:mp:h', '📌 Menu post'), btn('ui:h:home', '🏠 Home'))
+        ]
     };
 }
 
@@ -159,7 +165,15 @@ async function handleHome(interaction, section, arg) {
     else if (section === 'help') payload = helpPayload(interaction, 'start');
     else if (section === 'staff') payload = await staffPayload(interaction);
     else throw new UserError('That button is from an older version. Run `/fnlw` again.');
-    if (section !== 'home') payload.components = [...(payload.components || []), homeRow()].slice(0, 5);
+    if (section !== 'home' && section !== 'staff') {
+        const comps = payload.components || [];
+        // 4.1: full screens keep 🏠 Home by tucking it into the last row when there's room
+        const last = comps[comps.length - 1];
+        const n = last?.components?.length ?? 5;
+        const isButtons = last && !(last.components || []).some((c) => (c.data?.type ?? c.type) !== 2);
+        if (comps.length >= 5 && isButtons && n < 5) last.addComponents(...homeRow().components);
+        else payload.components = [...comps, homeRow()].slice(0, 5);
+    }
     return show(interaction, payload);
 }
 
@@ -241,25 +255,27 @@ async function whoisPayload(interaction, { ownerId = null, characterId = null, m
         components.push(row(new StringSelectMenuBuilder().setCustomId('ui:w:c').setPlaceholder('Pick a wrestler')
             .addOptions(chars.slice(0, 25).map((c) => ({ label: clip(c.name, 100), value: String(c.id), description: clip(`${DIVISION_LABELS[c.division]}${c.status === 'retired' ? ' · retired' : ''}`, 100), default: String(c.id) === String(picked?.id) })))));
         const focus = picked || chars[0];
-        const charBtns = [btn(`ui:w:p:${focus.id}`, `🖼 ${clip(focus.name, 30)}'s card`), btn(`ui:w:s:${focus.id}`, '📊 Stats'), btn(`ui:w:t:${focus.id}`, '🏆 Title history')];
-        if (mine) charBtns.push(btn('ui:rp:h', `📝 Report a result${reportable ? ` (${reportable})` : ''}`, reportable ? ButtonStyle.Primary : ButtonStyle.Secondary), btn('ui:mr:h', '📨 My requests')); // 3.7, 3.10
-        components.push(row(...charBtns));
+        // 4.1: grouped rows: 👀 look · ✏️ edit (owner/staff) · 📱 do (owner) · 🔄 roster moves (owner)
+        const owner = String(ownerId) === String(interaction.user.id);
+        const look = [btn(`ui:w:p:${focus.id}`, `🖼 ${clip(focus.name, 30)}'s card`), btn(`ui:w:s:${focus.id}`, '📊 Stats'), btn(`ui:w:t:${focus.id}`, '🏆 Title history')];
+        if (actions && (owner || isAdmin(interaction))) look.push(btn(`ui:k:v:${focus.id}`, '📝 Contract'));
+        components.push(row(...look));
         // 3.1: the owner (or staff) can edit right here. Nobody else ever sees these buttons.
-        if (actions && (String(ownerId) === String(interaction.user.id) || isAdmin(interaction))) {
-            const acts = [btn(`ui:mw:e:${focus.id}`, '✏️ Edit details'), btn(`ui:mw:s:${focus.id}`, '📖 Story & moves'), btn(`ui:mw:p:${focus.id}`, '🖼 Picture'), btn(`ui:k:v:${focus.id}`, '📝 Contract')];
+        if (actions && (owner || isAdmin(interaction))) {
+            const acts = [btn(`ui:mw:e:${focus.id}`, '✏️ Edit details'), btn(`ui:mw:s:${focus.id}`, '📖 Story & moves'), btn(`ui:mw:p:${focus.id}`, '🖼 Picture')];
             if (isAdmin(interaction)) acts.push(btn(`ui:ws:v:${focus.id}`, '🛠 Staff', ButtonStyle.Danger)); // 3.5: retire, transfer, division…
             components.push(row(...acts));
         }
-        // 3.13: swap a Men's/Women's character for an open one · 3.23: 📱 post on social media as them
-        const own = [];
-        if (String(ownerId) === String(interaction.user.id) && focus.status === 'approved') {
-            own.push(btn(`ui:so:n:${focus.id}`, `📱 Post as ${clip(focus.name, 40)}`, ButtonStyle.Primary));
-            if ((await require('../utils/aiStudio').groupsOf(focus.id)).length) own.push(btn(`ui:so:g:${focus.id}`, '📢 Team statement')); // 4.0
-        }
-        if (String(ownerId) === String(interaction.user.id) && focus.status === 'approved' && ['mens', 'womens', 'luchaderpy'].includes(focus.division)) {
-            own.push(btn(`ui:sw:o:${focus.id}`, `🔄 Switch ${clip(focus.name, 40)} for an open character`), btn('ui:rq:h:mw', '🙋 Request a character'));
-        }
-        if (own.length) components.push(row(...own));
+        if (owner && focus.status === 'approved') { // 3.23 📱 post · 4.0 📢 team statement · 3.7 report · 3.10 requests
+            const doRow = [btn(`ui:so:n:${focus.id}`, `📱 Post as ${clip(focus.name, 40)}`, ButtonStyle.Primary)];
+            if ((await require('../utils/aiStudio').groupsOf(focus.id)).length) doRow.push(btn(`ui:so:g:${focus.id}`, '📢 Team statement', ButtonStyle.Primary));
+            if (mine) doRow.push(btn('ui:rp:h', `📝 Report a result${reportable ? ` (${reportable})` : ''}`, reportable ? ButtonStyle.Success : ButtonStyle.Secondary), btn('ui:mr:h', '📨 My requests'));
+            components.push(row(...doRow));
+        } else if (mine) components.push(row(btn('ui:rp:h', `📝 Report a result${reportable ? ` (${reportable})` : ''}`, reportable ? ButtonStyle.Success : ButtonStyle.Secondary), btn('ui:mr:h', '📨 My requests')));
+        // 3.13: swap a Men's/Women's character for an open one
+        if (owner && focus.status === 'approved' && ['mens', 'womens', 'luchaderpy'].includes(focus.division)) {
+            components.push(row(btn(`ui:sw:o:${focus.id}`, `🔄 Switch ${clip(focus.name, 40)} for an open character`), btn('ui:rq:h:mw', '🙋 Request a character')));
+        } else if (owner && mine) components.push(row(btn('ui:rq:h:mw', '🙋 Request a character')));
     }
     if (mine && !chars.length) components.push(row(btn('ui:rq:h:mw', '🙋 Request a character', ButtonStyle.Success), btn('ui:mk:h', '🆕 Make a custom wrestler'), btn('ui:mr:h', '📨 My requests')));
     return { embeds: [embed], components, allowedMentions: NOPING };
@@ -329,7 +345,7 @@ const HELP = {
         '**Legacy:** `/legacy` → 🎖 Give accolade · 🗳 Open a vote · 🏷 Award names · `/legacy wrestler:` → 🗑 Take back',
         '**Award votes:** `/legacy` → 🗳 Open a vote → 🙋 Nominate on the vote post → ▶️ Start voting → 🔒 Close vote (only the winner is announced)',
         '**Buttons:** every `/fnlw` section shows staff-only edit buttons (add/remove members, decide bracket matches, give accolades, injuries, Hall of Fame, feud moments, contracts). 🛠 under a result = edit or undo it.',
-        '**Reported results:** players report their card matches; approve, fix or deny them in the staff room or 🛠 Staff Tools → 📝 Reported results.',
+        '**Reported results:** players report their card matches; approve, fix or deny them in the staff room or 🛠 Staff → 📝 Reported results.',
         '**Unfinished matches:** `/admin panel` → ⏳ Unfinished lists matches from past cards with no result, with a 📣 ping button. Daily pings: 📺 Channels.',
         '**Approvals:** `/admin pending`',
         '**Menu post:** `/admin panel` → 📌 Menu post puts a button menu for everyone in a channel (it stays at the bottom). **📈 Bot usage** shows what people use (counts only; also in the Monday staff report).',
@@ -427,4 +443,5 @@ async function handle(interaction) {
     throw new UserError('That button is from an older version of the bot. Run the command again.');
 }
 
-module.exports = { handle, homePayload, whoisPayload, rosterListPayload, helpPayload, helpMenuRow, titleHistoryPayload, privately };
+module.exports = {
+    staffPayload, handle, homePayload, whoisPayload, rosterListPayload, helpPayload, helpMenuRow, titleHistoryPayload, privately };

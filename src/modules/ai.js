@@ -1,5 +1,5 @@
 // 3.22: AI screens.
-//   ui:ai:*   staff settings (🛠 Admin panel → 🤖 AI & Lil Jimmy)
+//   ui:ai:*   staff settings (🛠 Staff → 🤖 AI & Lil Jimmy)
 //   ui:aim:*  their forms
 //   ui:aid:*  draft buttons (✅ Post · 🔄 Try again · 🔁 other voice · ✏️ Edit · ✖ Skip)
 //   ui:cu:*   🗞 Catch me up (everyone)
@@ -91,15 +91,20 @@ async function settingsPanel(interaction, notice = null, work = null) {
             `📝 Drafts for staff: ${ch(g.admin_channel_id, '_not set (📺 Channels → Staff reminders & bot alerts)_')}`,
             '',
             g.ai_post_now ? '⚡ **Your tools post right away** (📣 💬 📰 📬). Automatic drafts still wait for ✅ Post.' : '**Nothing the AI writes goes out on its own.** Staff press ✅ Post on every draft.',
-            `📬 Mailbag: **${mail}** waiting · 🗣 Rumors: **${tips[0].n}** ready${tips[0].p ? ` · **${tips[0].p}** player tip${tips[0].p === 1 ? '' : 's'} to check` : ''}`
+            `📬 Mailbag: **${mail}** waiting · 🗣 Rumors: **${tips[0].n}** ready${tips[0].p ? ` · **${tips[0].p}** player tip${tips[0].p === 1 ? '' : 's'} to check` : ''}`,
+            '',
+            '📣 **Row 1, post:** Lil Jimmy, Breaking News, a backstage scene, FNLW Weekly',
+            '🎤 **Row 2, talent & storylines:** interviews, contract signings, hottest rivalries, title shot candidates',
+            '📰 **Row 3, gossip & mail:** rumors, the Dirtsheets, Lil Jimmy\'s mailbag'
         ].filter((x) => x !== null).join('\n'));
         return withNotice({
             embeds: [embed],
             components: [
-                row(btn('ui:ai:say', '📣 Lil Jimmy says…', P), btn('ui:ai:news', '🚨 Breaking news…', P), btn('ui:ai:mb', `📬 Mailbag (${mail})`, mail ? P : S), btn('ui:ai:hot', '🔥 Storylines', P), btn('ui:ai:lore', '📜 League lore')),
-                row(btn('ui:ai:iv', '🎤 Send an interview'), btn('ui:ai:ct', '🎟 Contract signing'), btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:tips', `🗂 Waiting rumors (${tips[0].n + tips[0].p})`, tips[0].p ? P : S), btn('ui:ai:dirt', '📰 Write the Dirtsheets now')),
-                row(btn('ui:ai:seg', '🎬 Backstage segment'), btn('ui:ai:wk', '📺 Write FNLW Weekly now'), btn('ui:ai:ts', '🏆 Title shot candidates')),
-                row(btn('ui:ai:set', '⚙️ Settings & channels'), g.ai_paused ? btn('ui:ai:pause:off', '▶ Resume AI', G) : btn('ui:ai:pause:on', '⏸ Pause AI', D), btn('ui:ad:h', '◀ Admin panel'), btn('ui:h:home', '🏠 Home'))
+                // 4.1: grouped rows: 📣 post · 🎤 talent & storylines · 📰 gossip & mail · ⚙️
+                row(btn('ui:ai:say', '📣 Lil Jimmy says…', P), btn('ui:ai:news', '🚨 Breaking news…', P), btn('ui:ai:seg', '🎬 Backstage segment', P), btn('ui:ai:wk', '📺 FNLW Weekly now', P)),
+                row(btn('ui:ai:iv', '🎤 Interview', G), btn('ui:ai:ct', '🎟 Contract signing', G), btn('ui:ai:hot', '🔥 Storylines', G), btn('ui:ai:ts', '🏆 Title shots', G)),
+                row(btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:tips', `🗂 Waiting rumors (${tips[0].n + tips[0].p})`, tips[0].p ? D : S), btn('ui:ai:dirt', '📰 Write the Dirtsheets'), btn('ui:ai:mb', `📬 Mailbag (${mail})`, mail ? D : S)),
+                row(btn('ui:ai:lore', '📜 League lore'), btn('ui:ai:set', '⚙️ Settings & channels'), g.ai_paused ? btn('ui:ai:pause:off', '▶ Resume AI', G) : btn('ui:ai:pause:on', '⏸ Pause AI', D), btn('ui:ad:h', '◀ Staff'), btn('ui:h:home', '🏠 Home'))
             ]
         }, notice);
     });

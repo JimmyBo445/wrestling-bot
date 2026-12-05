@@ -40,7 +40,7 @@ servers at once. Everything is saved permanently in Postgres.
 - **Power rankings**: `/standings power`, and posted every Monday in `/admin panel` → 📺 Channels.
 - **Legacy**: `/legacy award` gives Money in the Bank, Royal Rumble (per division), Face of FNLW MVP or a year-end award; they show as gold badges on cards and are announced in the Legacy channel (`/admin panel` → 📺 Channels). `/legacy list` is the honor roll.
 - **Record book**: `/championship records` (or 📚 Records on a belt panel): longest and shortest reign, most defenses, most reigns.
-- **Home menu**: `/fnlw` opens a private menu with buttons: Champions, Next Show, Results, Roster, My Wrestlers, Help, and Staff Tools for admins and staff. It's the one command members need to remember.
+- **Home menu**: `/fnlw` opens a private menu in three rows: 🗓 Shows (Champions, Next Show, Results, Catch me up, Tournaments), 🙋 You (My Wrestlers, Lil Jimmy's office, Contracts, Legacy, Help) and 🏟 The league (Roster, Standings, Stats, Teams & Factions, Feuds). Staff also get 🛠 Staff. It's the one command members need to remember.
 - **Staff role**: `/admin staff-role role:@Staff` lets that role use the admin tools without the Manage Server permission.
 - **Who plays who**: `/whois character:` shows the player behind a wrestler and all of that player's wrestlers (division, record, belts, team). `/whois player:@someone` lists one player's wrestlers. `/directory list` is the whole roster as a text list (wrestlers A to Z per division, or `sort: Grouped by player`); `/directory roster` still flips through the profile pictures.
 - **Championship history channel**: `/admin history channel:#history` posts every title's full lineage there ("3x @player", reign, defenses, dates) and keeps it up to date by itself after every title change. `auto:off` makes it wait until you run `/admin history`. Old history can be loaded from a spreadsheet with `/admin import what:Title history`.
@@ -60,7 +60,7 @@ Everything the AI writes is a **draft** that staff check first (✅ Post, 🔄 T
 - **💵 Budget**: a monthly cap ($15 by default). When it's used, the AI rests until the 1st; the rest of the bot keeps working.
 - **🎤 Jimmy Jefferson interviews and 🎟 contract signings** (staff send them; players answer within 30 minutes in the promo channel), **📱 social posts** with callouts (🙋 My Wrestlers → 📱 Post), **📰 The Dirtsheets** (daily 7pm draft, plant rumors), **📬 Lil Jimmy's mailbag** (Home → 📬 Ask Lil Jimmy).
 - **4.0:** **🤖 `/liljimmy`** (staff AI assistant in its own channel: ask about the league or have it do things, with a ✅ confirm), **🔥 Storylines**, feud alerts, **🏢 Lil Jimmy's office** (player tips for the Dirtsheets), **🎬 Backstage segments**, **📺 FNLW Weekly**, **🏆 Title shot candidates**, **📢 Team statements**.
-Settings: 🛠 Admin panel → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels. Drafts go to the staff channel (📺 Channels → Staff reminders & bot alerts).
+Settings: 🛠 Staff → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels. Drafts go to the staff channel (📺 Channels → Staff reminders & bot alerts).
 
 ## Setup (first time)
 

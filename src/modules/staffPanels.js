@@ -58,35 +58,12 @@ async function postHere(interaction, payload) {
 
 // ================================================================== /admin panel
 
-const backToAdmin = () => row(btn('ui:ad:h', '◀ Admin panel'));
+const backToAdmin = () => row(btn('ui:ad:h', '◀ Staff'));
 
+/** 4.1: the Admin panel and Staff Tools are one staff hub now. */
 async function adminHome(interaction, notice = null) {
     requireAdmin(interaction, 'use the admin tools');
-    return open(interaction, async () => {
-        const g = interaction.guildId;
-        const st = await getGuildSettings(g);
-        const { rows: p } = await pool.query(`SELECT COUNT(*)::int AS n FROM pending_requests WHERE guild_id = $1 AND status = 'pending'`, [g]);
-        const pending = p[0].n;
-        const reported = await require('./reports').pendingCount(g);
-        const unfinished = (await require('../utils/unfinished').listUnfinished(g, require('../utils/titleWatch').localNow(st.tz).date)).length;
-        const embed = new EmbedBuilder().setColor(0x2ECC71).setTitle('🛠 Admin panel').setDescription([
-            `📥 **Waiting for approval:** ${pending}`,
-            `📝 **Results players reported:** ${reported}`,
-            `⏳ **Unfinished card matches:** ${unfinished}`,
-            '',
-            `👮 **Staff role:** ${st.staff_role_id ? `<@&${st.staff_role_id}>` : 'not set (only Manage Server)'} · 🕒 **Time zone:** ${st.tz || 'UTC'}`,
-            '',
-            'Press a button. Only you see this screen.'
-        ].join('\n'));
-        return withNotice({ embeds: [embed], components: [
-            row(btn('ui:h:pending', `📥 Pending (${pending})`, P, pending === 0),
-                btn('ui:rr:list', `📝 Reported results (${reported})`, reported ? D : S),
-                btn('ui:uf:h', `⏳ Unfinished (${unfinished})`, unfinished ? D : S)),
-            row(btn('ui:ch:h', '📺 Channels'), btn('ui:ad:ru', '📜 Rules'), btn('ui:ad:sr', '👮 Staff role'), btn('ui:ad:hi', '🏆 History channel'), btn('ui:ad:st', '⚙️ All settings')),
-            row(btn('ui:ad:nl', '📰 Newsletter'), btn('ui:ad:rp', '📊 Staff report'), btn('ui:ad:ma', '🏅 Monthly awards'), btn('ui:ad:au', '📒 Audit log'), btn('ui:ad:dt', '💾 Backup & import')),
-            row(btn('ui:ai:h', '🤖 AI & Lil Jimmy', G), btn('ui:mp:h', '📌 Menu post'), btn('ui:us:7', '📈 Bot usage'), btn('ui:h:staff', '🛠 Staff Tools'), btn('ui:h:home', '🏠 Home'))
-        ] }, notice);
-    });
+    return open(interaction, async () => withNotice(await require('./menus').staffPayload(interaction), notice));
 }
 
 async function rulesPanel(interaction, notice = null) {
@@ -124,7 +101,7 @@ async function staffRolePanel(interaction, notice = null) {
         const embed = new EmbedBuilder().setColor(0x5865F2).setTitle('👮 Staff role').setDescription(clip(p.content || '', 4000));
         return withNotice({ embeds: [embed], components: [
             new ActionRowBuilder().addComponents(menu),
-            row(btn('ui:ad:srx', 'Turn the staff role off', D, !st.staff_role_id), btn('ui:ad:h', '◀ Admin panel')),
+            row(btn('ui:ad:srx', 'Turn the staff role off', D, !st.staff_role_id), btn('ui:ad:h', '◀ Staff')),
             homeRow()
         ] }, notice);
     });

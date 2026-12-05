@@ -650,7 +650,7 @@ async function channelsPanel(interaction, notice = null) {
     requireAdmin(interaction, 'change bot channels');
     return open(interaction, async () => {
         const p = await capture(interaction, 'admin', 'channels');
-        return withNotice({ ...p, components: withHome([select('ui:ch:k', 'Change where the bot posts…', CHANNELS.map(([value, label]) => ({ label, value }))), row(btn('ui:ad:h', '◀ Admin panel'), btn('ui:h:staff', '🛠 Staff Tools'))]) }, notice);
+        return withNotice({ ...p, components: withHome([select('ui:ch:k', 'Change where the bot posts…', CHANNELS.map(([value, label]) => ({ label, value }))), row(btn('ui:ad:h', '◀ Staff'), btn('ui:h:staff', '🛠 Staff'))]) }, notice);
     });
 }
 
@@ -763,7 +763,7 @@ async function unfinishedPanel(interaction, notice = null, brand = 'all') {
         if (fields >= 24) embed.addFields({ name: '…', value: 'More matches than fit here. Pick one card with the buttons below.' });
         const cards = row(...Object.entries(CARD_PICK).map(([k, l]) => tab(`ui:uf:h:${k}`, k === 'raw' ? '🟥 RAW' : k === 'smackdown' ? '🟦 SmackDown' : k === 'luchaderpy' ? '🟪 LuchaDerpy' : 'All cards', k === brand)));
         const pingLabel = brand === 'all' ? '📣 Ping them here now' : `📣 Ping the ${CARD_PICK[brand]} players here`;
-        const buttons = [btn(`ui:uf:p:${brand}`, pingLabel, P, !list.some((m) => m.players.length)), btn('ui:h:staff', '◀ Staff Tools')];
+        const buttons = [btn(`ui:uf:p:${brand}`, pingLabel, P, !list.some((m) => m.players.length)), btn('ui:h:staff', '◀ Staff')];
         if (!auto) buttons.push(btn('ui:ch:k:reminders', '🔔 Set up daily pings'));
         return withNotice({ embeds: [embed], components: withHome([cards, row(...buttons)]) }, notice);
     });

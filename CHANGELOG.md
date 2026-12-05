@@ -1,5 +1,28 @@
 # Changelog
 
+## 4.1.0 — Tidier buttons
+Every main screen is now laid out in rows by topic, and everything is still one tap away.
+
+**🏠 Home** (`/fnlw`) has three rows:
+- 🗓 **Shows:** Champions, Next Show, Results, Catch me up, Tournaments
+- 🙋 **You:** My Wrestlers, Lil Jimmy's office, Contracts, Legacy, Help
+- 🏟 **The league:** Roster, Standings, Stats, Teams & Factions, Feuds
+- Staff get one more button: 🛠 Staff.
+
+**🛠 Staff** replaces both Staff Tools and the Admin panel. It's one screen now:
+- Row 1, **waiting on you:** Approvals, Reported results, Unfinished matches, Signups, Title watch. A button turns red when something is waiting.
+- Row 2, **shows:** the RAW, SmackDown and LuchaDerpy cards, 🤖 AI & Lil Jimmy, Newsletter
+- Row 3, **setup:** Channels, Rules, Staff role, History channel, All settings
+- Row 4, **records:** Staff report, Monthly awards, Audit log, Bot usage, Backup & import
+- Row 5: Menu post, Home
+- Old pinned buttons and `/admin panel` still work; they open the same screen.
+
+**🤖 AI & Lil Jimmy** is split into rows too: 📣 Post (Lil Jimmy says, Breaking news, Backstage segment, FNLW Weekly), 🎤 Talent (Interview, Contract signing, Storylines, Title shots), 📰 Gossip (Plant a rumor, Waiting rumors, Dirtsheets, Mailbag), then Settings.
+
+**🙋 My Wrestlers:** under each wrestler's dropdown the buttons are grouped as Look (card, stats, title history, contract), Edit (details, story, picture), Do (post, team statement, report a result, requests) and Roster (switch, request).
+
+- No database changes.
+
 ## 4.0.0 — /liljimmy and a league that talks to itself
 **🤖 /liljimmy, the staff AI assistant**
 - Only staff can use it. Players don't see it in the `/` menu (Discord hides it from anyone without Manage Server; owners can add a staff role under Server Settings → Integrations).

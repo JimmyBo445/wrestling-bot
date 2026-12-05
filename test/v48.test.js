@@ -157,7 +157,7 @@ const staffPosts = (b) => sent.slice(b).filter((m) => m.channelId === 'staffch')
         const d2 = (await q(`select id from card_drafts where brand='raw'`))[0].id;
         await click(`ui:rpm:${d2}:1:2`, priv({ ...P('u4'), fields: {} }));
         let i = await click('ui:h:staff', priv(ADM));
-        assert.match(JSON.stringify(i.responses.at(-1).p.components.map((r) => r.toJSON())), /Reported results \(1\)/);
+        assert.match(JSON.stringify(i.responses.at(-1).p.components.map((r) => r.toJSON())), /Reported \(1\)/);
         i = await click('ui:rr:list', priv(ADM));
         assert.match(allText(i), /Reported results \(1\)/);
         const id = (await q(`select id from match_reports where status='pending'`))[0].id;

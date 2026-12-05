@@ -453,7 +453,7 @@ async function menuPanel(interaction, notice = null) {
         return withNotice({ embeds: [embed], components: [
             new ActionRowBuilder().addComponents(menu),
             row(btn('ui:mp:r', '🔄 Post it again now', S, !g.menu_channel_id), btn('ui:mp:x', '🔕 Turn it off', D, !g.menu_channel_id), btn('ui:mp:v', '👁 Preview')),
-            row(btn('ui:ad:h', '◀ Admin panel')), homeRow()
+            row(btn('ui:ad:h', '◀ Staff')), homeRow()
         ] }, notice);
     });
 }
@@ -506,7 +506,7 @@ async function usagePanel(interaction, days) {
     const d = [7, 30, 90].includes(Number(days)) ? Number(days) : 7;
     return open(interaction, async () => ({
         embeds: [await require('../utils/usage').usageEmbed(interaction.guildId, d)],
-        components: [row(...[7, 30, 90].map((x) => btn(`ui:us:${x}`, `${x} days`, x === d ? P : S))), row(btn('ui:ad:h', '◀ Admin panel')), homeRow()]
+        components: [row(...[7, 30, 90].map((x) => btn(`ui:us:${x}`, `${x} days`, x === d ? P : S))), row(btn('ui:ad:h', '◀ Staff')), homeRow()]
     }));
 }
 

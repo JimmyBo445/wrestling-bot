@@ -37,7 +37,7 @@ module.exports = {
         requireAdmin(interaction, 'use /liljimmy');
         const { rows } = await pool.query(`SELECT ai_assistant_channel_id FROM guilds WHERE guild_id = $1`, [interaction.guildId]);
         const chId = rows[0]?.ai_assistant_channel_id;
-        if (!chId) throw new UserError('Pick /liljimmy\'s channel first: 🛠 Admin panel → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels → 📺 Set a channel for… → 🤖 /liljimmy.');
+        if (!chId) throw new UserError('Pick /liljimmy\'s channel first: 🛠 Staff → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels → 📺 Set a channel for… → 🤖 /liljimmy.');
         if (chId !== interaction.channelId) return interaction.reply({ content: `🤖 /liljimmy works in <#${chId}>.`, flags: EPHEMERAL });
         await require('../utils/ai').requireReady(interaction.guildId);
         const question = interaction.options.getString('ask');
