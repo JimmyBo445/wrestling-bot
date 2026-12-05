@@ -28,11 +28,12 @@ function homePayload(interaction, serverName) {
             '📋 **Roster** (plus Hall of Fame and injuries) · 🙋 **My Wrestlers** (edit yours here)',
             '📊 **Stats** for any wrestler · 🎖 **Legacy** honor roll and award votes',
             '👥 **Teams & Factions** · 🔥 **Feuds** · 🏟 **Tournaments** · 📝 **Contracts**',
+            '🗞 **Catch me up**: what happened while you were away',
             '❓ **Help**: how to use the bot',
             admin ? '🛠 **Staff Tools**: approvals, cards, titles, channels. Staff also get edit buttons inside every section.' : null
         ].filter((x) => x !== null).join('\n'));
     const rows = [
-        row(btn('ui:h:champs', '🏆 Champions', ButtonStyle.Primary), btn('ui:h:show', '📅 Next Show', ButtonStyle.Primary), btn('ui:h:results', '📰 Results', ButtonStyle.Primary), btn('ui:h:stand', '📈 Standings', ButtonStyle.Primary)),
+        row(btn('ui:h:champs', '🏆 Champions', ButtonStyle.Primary), btn('ui:h:show', '📅 Next Show', ButtonStyle.Primary), btn('ui:h:results', '📰 Results', ButtonStyle.Primary), btn('ui:h:stand', '📈 Standings', ButtonStyle.Primary), btn('ui:cu:h', '🗞 Catch me up', ButtonStyle.Primary)),
         row(btn('ui:h:roster', '📋 Roster'), btn('ui:h:mine', '🙋 My Wrestlers'), btn('ui:h:stats', '📊 Stats'), btn('ui:h:legacy', '🎖 Legacy')),
         row(btn('ui:h:teams', '👥 Teams & Factions'), btn('ui:h:feuds', '🔥 Feuds'), btn('ui:h:tourn', '🏟 Tournaments'), btn('ui:h:contract', '📝 Contracts'), btn('ui:h:help', '❓ Help'))
     ];
@@ -414,6 +415,8 @@ async function handle(interaction) {
     if (screens.KINDS.includes(kind)) return screens.handle(interaction, parts);
     const community = require('./community');
     if (community.KINDS.includes(kind)) return community.handle(interaction, parts);
+    const aiScreens = require('./ai'); // 3.22
+    if (aiScreens.KINDS.includes(kind)) return aiScreens.handle(interaction, parts);
     throw new UserError('That button is from an older version of the bot. Run the command again.');
 }
 

@@ -22,6 +22,7 @@ client.once(Events.ClientReady, async (c) => {
     require('./utils/scheduler').start(c);
     require('./utils/historyChannel').setClient(c);
     require('./utils/signupBooked').setClient(c);
+    require('./utils/ai').setClient(c); // 3.22: AI drafts post to the staff channel
     require('./utils/menuPost').load(c).catch((err) => console.error('Menu post startup failed:', err.message));
     require('./utils/rosterBoard').refreshAll(c).catch((err) => console.error('Roster channel startup failed:', err.message));
     if (process.env.AUTO_DEPLOY_COMMANDS !== 'false') {

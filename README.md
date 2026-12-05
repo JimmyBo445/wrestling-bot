@@ -51,6 +51,15 @@ servers at once. Everything is saved permanently in Postgres.
 - **Win streaks**: at every multiple of the streak threshold (default 3), a prompt appears for admins to pick the title. Win streaks for registered teams use the tag titles.
 - **Undo**: `/match undo` deletes a match and reverses what it did. For title matches only the newest title match for that belt can be undone.
 
+## AI features (3.22)
+Everything the AI writes is a **draft** that staff check first (✅ Post, 🔄 Try again, 🔁 other voice, ✏️ Edit, ✖ Skip).
+- **👔 Lil Jimmy**, the GM: staff type what to announce and he says it his way. Automatic drafts (each can be turned off): a card was posted, a title changed hands or a big upset, every match of a show is logged (a discussion question), Wrestler of the Week on Mondays.
+- **🚨 Breaking News**: the same, as a sports-network alert.
+- **🗞 Catch me up** (Home, everyone): a private summary of the last day, week or month. 5 a day per player; one summary is shared for 30 minutes.
+- **📜 League lore**: history every AI character knows (legends, famous teams, running jokes).
+- **💵 Budget**: a monthly cap ($15 by default). When it's used, the AI rests until the 1st; the rest of the bot keeps working.
+Settings: 🛠 Admin panel → 🤖 AI & Lil Jimmy. Drafts go to the staff channel (📺 Channels → Staff reminders & bot alerts).
+
 ## Setup (first time)
 
 1. **Discord**: https://discord.com/developers/applications → New Application. Bot tab: copy the token (`DISCORD_TOKEN`) and turn on **Server Members Intent**. General Information: copy the Application ID (`CLIENT_ID`). OAuth2 → URL Generator: scopes `bot` + `applications.commands`; permissions Send Messages, Embed Links, Attach Files, Read Message History → open the link to add the bot to your server.
@@ -71,6 +80,8 @@ See `UPDATE-GUIDE.md`. In short: copy the new files over the old folder, then `g
 | `GUILD_ID` | no | Your server ID: slash-command changes appear instantly in that server |
 | `AUTO_DEPLOY_COMMANDS` | no | `false` stops registering commands at startup |
 | `DATABASE_SSL` | no | `false` if the database refuses SSL |
+| `ANTHROPIC_API_KEY` | for AI | Turns on the AI features (Lil Jimmy, Breaking News, Catch me up). From console.anthropic.com. |
+| `AI_MODEL` | no | Which Claude model writes (default `claude-sonnet-5-5`; `claude-haiku-5-5` is cheaper) |
 
 ## Manual fallbacks
 `npm run migrate` applies database upgrades by hand; `npm run deploy` registers slash commands by hand. Both need `DATABASE_URL`/`DISCORD_TOKEN` in a local `.env` (use the database's **public** address on your own computer). You normally never need them.

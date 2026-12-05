@@ -357,8 +357,10 @@ module.exports = {
                 const channel = await getChannelOrFail(target);
                 try { await cardPost.sendToChannel(channel, messages); }
                 catch (e) { throw new UserError('I couldn\'t post there. Check that I can view the channel, send messages and attach files.'); }
+                require('../utils/aiDrafts').cardPosted(guildId, brand); // 3.22
                 return respond(interaction, { content: `Posted the ${BL}${division ? ` ${DL}` : ''} card in <#${target.id}>.` });
             }
+            require('../utils/aiDrafts').cardPosted(guildId, brand); // 3.22
             return cardPost.replyWith(interaction, messages);
         }
 

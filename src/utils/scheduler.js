@@ -77,6 +77,16 @@ async function tick(client) {
                     }
                 }
             } catch (err) { console.error('Power rankings failed:', err.message); require('./alerts').alertStaff(client, g.guild_id, 'power', `I couldn't post this week's power rankings: ${err.message}`); }
+            try {
+                // 3.22: Lil Jimmy's Wrestler of the Week draft for staff: Monday from 11am (server time zone)
+                const key = weekKey();
+                const { date, hour } = localNow(g.tz);
+                const monday = new Date(`${date}T00:00:00Z`).getUTCDay() === 1;
+                if (monday && hour >= 11 && g.ai_auto_wotw && g.ai_wotw_last !== key && require('./ai').configured()) {
+                    const { rowCount } = await pool.query(`UPDATE guilds SET ai_wotw_last = $1 WHERE guild_id = $2 AND ai_wotw_last IS DISTINCT FROM $1`, [key, g.guild_id]);
+                    if (rowCount) await require('./aiDrafts').weeklyWotw(g, key);
+                }
+            } catch (err) { console.error('Wrestler of the Week draft failed:', err.message); }
             try { await runTitleWatch(client, g); } catch (err) { console.error('Title watch failed:', err.message); }
         }
     } catch (err) { console.error('Title checks failed:', err.message); }

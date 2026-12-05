@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.22.0 — AI part 1: Lil Jimmy, Breaking News, Catch me up
+- **🤖 AI & Lil Jimmy** (🛠 Admin panel): turns on the AI features once `ANTHROPIC_API_KEY` is added on Railway. It shows this month's spending against the budget ($15 by default, changeable), channels, a ⏸ Pause switch and the automatic-draft switches.
+- **Nothing the AI writes goes out on its own.** Every post is a draft with ✅ Post, 🔄 Try again, 🔁 other voice (Lil Jimmy ↔ Breaking News), ✏️ Edit and ✖ Skip.
+- **👔 Lil Jimmy, the GM** (silly, cool, swaggy, a little dumb, always fair):
+  - **📣 Lil Jimmy says…**: staff type what to announce and he says it his way.
+  - Automatic drafts to the staff channel (each can be switched off): when a card is posted, when a title changes hands or there's a big upset, a discussion question once every match of a show is logged, and **🏅 Wrestler of the Week** on Mondays.
+- **🚨 Breaking news…**: the same, as an urgent sports-network alert. It posts in its own channel, or in Lil Jimmy's channel if none is set.
+- **🗞 Catch me up** (new Home button, for everyone): pick the last day, 3 days, week, 2 weeks or month and get a private summary of title changes, results, streaks and feuds. It costs nothing when no matches were logged. 5 a day per player (staff unlimited), and one summary is shared for 30 minutes.
+- **📜 League lore**: the league's history (Steve Jefferson, Murda Mafia…) that every AI character knows. Staff can edit it.
+- The AI is told to use only real league facts, never to announce decisions staff didn't make, and to stay in character (never about the real people).
+- Database change: migration 036.
+
 ## 3.21.0 — How did they win?
 - **Logging from the card now asks how they won.** After you tap the winner on the card screen, a second screen shows a button for every finish: 🤼 Pinfall, 🔒 Submission, 🟥 DQ, 🔟 Count-out, 💥 Knockout, 🫸 Interference, 🪜 Escape / Retrieve, 🏳️ Forfeit and 🚶 Walkover. **⏭ Skip** logs it with no finish, like before. **◀ Pick the winner again** goes back. Draw and No contest still log straight away.
 - **New finish: 🚶 Walkover** (for a no-show). The winner gets a win; whoever didn't show gets **no loss**. It doesn't count against their record, win %, streak or form. 🏳️ Forfeit still counts like a normal win and loss.

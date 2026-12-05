@@ -229,11 +229,13 @@ async function logMatch(input) {
         rematch = rows[0] ? { name: rows[0].holder_name, expires_on: rows[0].expires_on } : null;
     }
 
-    return {
+    const out = {
         matchId, matchType, label: config.label, config, characters, winnerIdx, resultType, notes,
         title, contenderTitle, sideTeams, winnerSubject, effect, cooldownOverridden, teamMode, card, defenseNumber, injuryNotes,
         stipulation: finalStip, finish, score: scoreText, rematch, tournament, walkoverDropped
     };
+    require('./aiDrafts').afterMatch(guildId, out); // 3.22: title change / upset → AI draft for staff (only when AI is set up)
+    return out;
 }
 
 /** Marks any active rematch rights as used when their holder appears in a title match for that belt. */

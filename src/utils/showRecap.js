@@ -146,6 +146,7 @@ async function maybeAutoRecap(interaction, result) {
         if (!any.length) return;
         const { rowCount } = await pool.query(`UPDATE card_drafts SET recap_posted = true WHERE guild_id = $1 AND brand = $2 AND recap_posted = false`, [interaction.guildId, card.brand]);
         if (!rowCount) return;
+        require('./aiDrafts').showFinished(interaction.guildId, card.brand); // 3.22: after-show discussion question draft
         const channelId = g[0].matches_channel_id || interaction.channelId;
         const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
         if (!channel?.isTextBased()) return;

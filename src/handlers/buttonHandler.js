@@ -191,11 +191,13 @@ async function handleButtonInteraction(interaction) {
                         const ch = await interaction.client.channels.fetch(chId).catch(() => null);
                         if (!ch?.send) return await interaction.editReply({ content: `⚠️ I couldn't post in <#${chId}>. Check I can see it and send messages there (📺 Channels → 🟣 LuchaDerpy show card).` });
                         await cardPost.sendToChannel(ch, messages);
+                        require('../utils/aiDrafts').cardPosted(interaction.guildId, a); // 3.22
                         return await interaction.editReply({ content: `📣 Posted the LuchaDerpy card in <#${chId}>.` });
                     }
                 }
                 await interaction.deferReply(preview ? { flags: EPHEMERAL } : {});
                 const messages = await cardPost.buildCardMessages(interaction.guild, interaction.guildId, a, { ping: !preview });
+                if (!preview) require('../utils/aiDrafts').cardPosted(interaction.guildId, a); // 3.22
                 return await cardPost.replyWith(interaction, messages, { ephemeral: preview });
             }
             await interaction.deferUpdate();
