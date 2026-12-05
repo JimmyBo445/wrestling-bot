@@ -47,7 +47,7 @@ async function requireReady(guildId) {
     if (!configured()) throw new UserError('The AI features aren\'t set up yet. The bot owner needs to add an **ANTHROPIC_API_KEY** on Railway.');
     const s = await spend(guildId);
     if (s.paused) throw new UserError('Staff have paused the AI features. (🛠 Admin panel → 🤖 AI & Lil Jimmy)');
-    if (s.spent >= s.cap) throw new UserError(`The AI features have used this month's $${s.cap.toFixed(2)} budget, so they're resting until the 1st. Everything else still works.`);
+    if (s.spent >= s.cap) throw new UserError('The AI features have used this month\'s budget, so they\'re resting until the 1st. Everything else still works.');
     return s;
 }
 

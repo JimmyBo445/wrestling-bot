@@ -38,6 +38,11 @@ function modal(id, title, inputs) {
 }
 const field = (interaction, k) => { try { return String(interaction.fields.getTextInputValue(k) ?? '').trim(); } catch (_) { return ''; } };
 const money = (n) => `$${Number(n).toFixed(2)}`;
+/** 3.22.1: only the server owner sees and changes the AI budget. */
+const isOwner = (interaction) => Boolean(interaction.guild?.ownerId) && interaction.guild.ownerId === interaction.user.id;
+function requireOwner(interaction) {
+    if (!isOwner(interaction)) throw new UserError('Only the server owner can see or change the AI budget.');
+}
 
 async function guild(guildId) {
     const { rows } = await pool.query(`SELECT * FROM guilds WHERE guild_id = $1`, [guildId]);
@@ -51,14 +56,15 @@ async function settingsPanel(interaction, notice = null) {
     return open(interaction, async () => {
         const g = await guild(interaction.guildId);
         const s = await ai.spend(interaction.guildId);
+        const owner = isOwner(interaction);
         const ch = (id, none) => (id ? `<#${id}>` : none);
         const status = !ai.configured() ? '⚠️ **Not set up yet.** The bot owner adds an `ANTHROPIC_API_KEY` variable on Railway, then everything here turns on.'
             : s.paused ? '⏸ **Paused** by staff. Nothing AI runs until you press ▶ Resume.'
-                : s.spent >= s.cap ? `🛑 **Monthly budget used** (${money(s.spent)} of ${money(s.cap)}). AI rests until the 1st.`
+                : s.spent >= s.cap ? (owner ? `🛑 **Monthly budget used** (${money(s.spent)} of ${money(s.cap)}). AI rests until the 1st.` : '🛑 **Resting until the 1st.**')
                     : '✅ **Ready.**';
         const embed = new EmbedBuilder().setColor(VOICES.gm.color).setTitle('🤖 AI & Lil Jimmy').setDescription([
             status,
-            `💵 **This month:** ${money(s.spent)} of ${money(s.cap)} (${s.calls} AI call${s.calls === 1 ? '' : 's'})`,
+            owner ? `💵 **This month:** ${money(s.spent)} of ${money(s.cap)} (${s.calls} AI call${s.calls === 1 ? '' : 's'}) · _only you (the server owner) see this_` : null,
             '',
             `👔 **Lil Jimmy posts in:** ${ch(g.ai_gm_channel_id, '_not set_')}`,
             `🚨 **Breaking News posts in:** ${ch(g.ai_news_channel_id, g.ai_gm_channel_id ? 'Lil Jimmy\'s channel' : '_not set_')}`,
@@ -68,13 +74,13 @@ async function settingsPanel(interaction, notice = null) {
             '',
             '**Automatic drafts** (sent to the staff channel to approve):',
             ...AUTO.map(([, col, label]) => `${g[col] ? '🟢' : '⚪'} ${label}`)
-        ].join('\n'));
+        ].filter((x) => x !== null).join('\n'));
         return withNotice({
             embeds: [embed],
             components: [
                 row(btn('ui:ai:say', '📣 Lil Jimmy says…', P), btn('ui:ai:news', '🚨 Breaking news…', P), btn('ui:ai:lore', '📜 League lore')),
-                row(btn('ui:ai:ch:gm', '👔 Lil Jimmy\'s channel'), btn('ui:ai:ch:news', '🚨 News channel'), btn('ui:ai:cap', `💵 Monthly cap: ${money(s.cap)}`),
-                    g.ai_paused ? btn('ui:ai:pause:off', '▶ Resume AI', G) : btn('ui:ai:pause:on', '⏸ Pause AI', D)),
+                row(...[btn('ui:ai:ch:gm', '👔 Lil Jimmy\'s channel'), btn('ui:ai:ch:news', '🚨 News channel'), owner ? btn('ui:ai:cap', `💵 Monthly cap: ${money(s.cap)}`) : null,
+                    g.ai_paused ? btn('ui:ai:pause:off', '▶ Resume AI', G) : btn('ui:ai:pause:on', '⏸ Pause AI', D)].filter(Boolean)),
                 row(...AUTO.map(([key, col, label]) => btn(`ui:ai:auto:${key}`, `${label}: ${g[col] ? 'on' : 'off'}`, g[col] ? G : S))),
                 row(btn('ui:ad:h', '◀ Admin panel'), btn('ui:h:home', '🏠 Home'))
             ]
@@ -114,6 +120,7 @@ async function handleSettings(interaction, a, b) {
         return settingsPanel(interaction);
     }
     if (a === 'cap') {
+        requireOwner(interaction);
         const s = await ai.spend(gid);
         return interaction.showModal(modal('ui:aim:cap', 'Monthly AI budget', [{ id: 'cap', label: 'Dollars per month (0 to 100)', value: String(s.cap), max: 6 }]));
     }
@@ -130,6 +137,7 @@ async function handleForms(interaction, a, b) {
     const gid = interaction.guildId;
     requireAdmin(interaction, 'use the AI tools');
     if (a === 'cap') {
+        requireOwner(interaction);
         const n = Number(field(interaction, 'cap').replace(/[$,\s]/g, ''));
         if (!Number.isFinite(n) || n < 0 || n > 100) return settingsPanel(interaction, '⚠️ Type a number from 0 to 100.');
         await pool.query(`UPDATE guilds SET ai_cap_usd = $2 WHERE guild_id = $1`, [gid, Math.round(n * 100) / 100]);

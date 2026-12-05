@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.22.1 — The AI budget is owner-only
+- Only the **server owner** sees what the AI has spent and can change the monthly cap. Other staff don't see any dollar amounts in 🤖 AI & Lil Jimmy, and the 💵 Monthly cap button is hidden from them.
+- Other staff can still ⏸ Pause and ▶ Resume the AI.
+- When the budget runs out, the message players and staff see no longer shows the amount.
+
 ## 3.22.0 — AI part 1: Lil Jimmy, Breaking News, Catch me up
 - **🤖 AI & Lil Jimmy** (🛠 Admin panel): turns on the AI features once `ANTHROPIC_API_KEY` is added on Railway. It shows this month's spending against the budget ($15 by default, changeable), channels, a ⏸ Pause switch and the automatic-draft switches.
 - **Nothing the AI writes goes out on its own.** Every post is a draft with ✅ Post, 🔄 Try again, 🔁 other voice (Lil Jimmy ↔ Breaking News), ✏️ Edit and ✖ Skip.

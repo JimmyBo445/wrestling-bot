@@ -36,7 +36,7 @@ const getChannel = (id) => { if (!channels.has(id)) channels.set(id, channelMock
 getChannelLazy = getChannel;
 
 const guild = (id = 'g1') => ({
-    id, name: 'Test Wrestling Federation',
+    id, name: 'Test Wrestling Federation', ownerId: 'owner1',
     members: { fetch: async ({ user }) => new Map((Array.isArray(user) ? user : [user]).map((u) => [u, { id: u, displayName: `Name${u}`, user: { username: `user${u}` } }])) },
     channels: { fetch: async (cid) => getChannel(cid) }
 });

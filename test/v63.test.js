@@ -12,6 +12,7 @@ async function t(name, fn) {
     catch (e) { failed++; console.log('  FAIL', name, '\n      ', (e.stack || e.message).split('\n').slice(0, 7).join('\n       ')); }
 }
 const ADM = { admin: true, user: 'admin1' };
+const OWN = { admin: true, user: 'owner1' }; // the server owner
 const priv = (o) => ({ ...o, private: true });
 const G = 'g1';
 const q = async (sql, a) => (await f.pool.query(sql, a)).rows;
@@ -33,21 +34,30 @@ const lastCall = () => calls[calls.length - 1];
     await t('admin panel has 🤖 AI & Lil Jimmy; settings show status, budget and channels', async () => {
         let i = await click('ui:ad:h', priv(ADM));
         assert.ok(ids(i).includes('ui:ai:h'), ids(i).join(' '));
-        i = await click('ui:ai:h', priv(ADM));
+        i = await click('ui:ai:h', priv(OWN));
         assert.match(text(i), /✅ \*\*Ready/);
         assert.match(text(i), /\$0\.00 of \$15\.00/);
         for (const x of ['ui:ai:say', 'ui:ai:news', 'ui:ai:lore', 'ui:ai:ch:gm', 'ui:ai:ch:news', 'ui:ai:cap', 'ui:ai:pause:on', 'ui:ai:auto:card', 'ui:ai:auto:titles', 'ui:ai:auto:question', 'ui:ai:auto:wotw']) assert.ok(ids(i).includes(x), x);
+        // other staff: no money, no cap button, but they can still pause
+        i = await click('ui:ai:h', priv(ADM));
+        assert.doesNotMatch(text(i), /\$/);
+        assert.ok(!ids(i).includes('ui:ai:cap'));
+        assert.ok(ids(i).includes('ui:ai:pause:on'));
+        i = await click('ui:ai:cap', priv(ADM));
+        assert.match(text(i), /Only the server owner/);
+        i = await click('ui:aim:cap', priv({ ...ADM, fields: { cap: '99' } }));
+        assert.match(text(i), /Only the server owner/);
         const p = await click('ui:ai:h', priv({ admin: false, user: 'p1' }));
         assert.match(text(p), /admin|staff|permission/i);
     });
 
     await t('staff set channels, budget, lore and toggles', async () => {
         await click('ui:ai:chs:gm', priv({ ...ADM, values: ['gmchan'] }));
-        let i = await click('ui:ai:cap', priv(ADM));
+        let i = await click('ui:ai:cap', priv(OWN));
         assert.strictEqual(modalOf(i).id, 'ui:aim:cap');
-        i = await click('ui:aim:cap', priv({ ...ADM, fields: { cap: '$12' } }));
+        i = await click('ui:aim:cap', priv({ ...OWN, fields: { cap: '$12' } }));
         assert.match(text(i), /set to \$12\.00/);
-        i = await click('ui:aim:cap', priv({ ...ADM, fields: { cap: 'lots' } }));
+        i = await click('ui:aim:cap', priv({ ...OWN, fields: { cap: 'lots' } }));
         assert.match(text(i), /number from 0 to 100/);
         i = await click('ui:ai:lore', priv(ADM));
         assert.match(JSON.stringify(modalOf(i).json), /Steve Jefferson/, 'default lore is pre-filled');
@@ -217,8 +227,11 @@ const lastCall = () => calls[calls.length - 1];
         await f.pool.query(`insert into ai_usage (guild_id, feature, cost_usd) values ('g1','x',12)`);
         i = await click('ui:aim:say', priv({ ...ADM, fields: { what: 'x' } }));
         assert.match(text(i), /budget/);
-        i = await click('ui:ai:h', priv(ADM));
+        i = await click('ui:ai:h', priv(OWN));
         assert.match(text(i), /Monthly budget used/);
+        i = await click('ui:ai:h', priv(ADM));
+        assert.match(text(i), /Resting until the 1st/);
+        assert.doesNotMatch(text(i), /\$/);
         const before = sent.length;
         await logMatch({ guildId: G, matchType: 'singles', slotCharacterIds: [W[0], W[1]], winnerIndex: 1, titleValue: US, overrideCooldown: true, actor: 'a' });
         await flush();
