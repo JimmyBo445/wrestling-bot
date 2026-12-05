@@ -274,6 +274,12 @@ async function writeSocial(guildId, post, userId) {
     const g = await guild(guildId);
     const [c] = await chars(guildId, [post.character_id]);
     const facts = [`Player's idea: ${post.idea}`];
+    if (post.group_type) { // 4.0 📢 a statement for the whole team / stable
+        const grp = await groupInfo(guildId, post.group_type, post.group_id);
+        const about = `You write an official statement for ${grp.name}, a ${post.group_type === 'team' ? 'tag team' : 'stable'} in FNLW with members ${grp.members.join(', ')}. It is posted by ${c.name}. Speak as the group ("we"). 2 to 5 sentences, under 600 characters, like an official press release with attitude. Keep the player's meaning.`;
+        const body = await ai.write({ guildId, feature: 'social', userId, system: systemFor('gm', g.ai_lore, about), prompt: facts.join('\n\n'), maxTokens: 350 });
+        return clip(body.replace(/^["“]|["”]$/g, ''), 1200);
+    }
     const recent = await recentFor(guildId, c.id, 3);
     if (recent.length) facts.push(`Your recent matches:\n${recent.join('\n')}`);
     if (post.target_character_id) {
@@ -319,6 +325,11 @@ async function getSocial(guildId, id) {
 
 async function socialEmbed(guildId, p) {
     const [c] = await chars(guildId, [p.character_id]);
+    if (p.group_type) {
+        const grp = await groupInfo(guildId, p.group_type, p.group_id).catch(() => ({ name: 'Statement', members: [] }));
+        return new EmbedBuilder().setColor(0xD4AF37).setAuthor({ name: `📢 ${grp.name} · official statement` }).setDescription(p.body || '…')
+            .setFooter({ text: `Posted by ${c?.name || 'a member'} · FNLW Social` }).setTimestamp(new Date());
+    }
     const e = new EmbedBuilder().setColor(c?.alignment === 'heel' ? 0xC0392B : c?.alignment === 'face' ? 0x3498DB : 0x95A5A6)
         .setAuthor({ name: `📱 ${c?.name || 'Wrestler'}`, ...(imgOf(c) ? { iconURL: imgOf(c) } : {}) })
         .setDescription(p.body || '…').setFooter({ text: 'FNLW Social' }).setTimestamp(new Date());
@@ -388,7 +399,76 @@ async function publishSocial(client, guildId, id, userId) {
     if (!rowCount) throw new UserError('That post is already done.');
     const msg = await ch.send({ content, embeds: [await socialEmbed(guildId, p)], components: [row(...buttons)], allowedMentions: { users: ping } });
     await pool.query(`UPDATE ai_social_posts SET message_id = $2 WHERE id = $1`, [id, msg.id]);
+    if (p.reply_to) await suggestDrama(client, guildId, p).catch((e) => console.error('Drama suggestion failed:', e.message)); // 4.0
     return getSocial(guildId, id);
+}
+
+/** 4.0 🔥 Two wrestlers are going back and forth: staff get one-tap options (no AI cost until pressed). Once per pair every 3 days. */
+async function suggestDrama(client, guildId, post) {
+    const g = await guild(guildId);
+    if (!g.ai_auto_drama || !g.admin_channel_id) return;
+    const pair = [String(post.character_id), String(post.target_character_id)].sort().join(':');
+    const { rows: seen } = await pool.query(`SELECT 1 FROM ai_actions WHERE guild_id = $1 AND kind = 'drama_hint' AND args->>'pair' = $2 AND created_at > now() - interval '3 days'`, [guildId, pair]);
+    if (seen.length) return;
+    const cs = await chars(guildId, [post.character_id, post.target_character_id]);
+    if (cs.length < 2) return;
+    await pool.query(`INSERT INTO ai_actions (guild_id, kind, args, summary, status) VALUES ($1, 'drama_hint', $2, 'suggestion', 'done')`, [guildId, JSON.stringify({ pair })]);
+    const ch = await client.channels.fetch(g.admin_channel_id).catch(() => null);
+    if (!ch?.send) return;
+    const brands = cs[0].division === 'luchaderpy' ? ['luchaderpy'] : ['raw', 'smackdown'];
+    const { CARD_BRANDS } = require('./constants');
+    await ch.send({
+        content: `🔥 **${cs[0].name}** and **${cs[1].name}** are going at it on social media. Want to do something with it?`,
+        components: [row(
+            btn(`ui:fx:j:${post.id}`, '👔 Lil Jimmy reacts', ButtonStyle.Primary),
+            btn(`ui:fx:c:${post.id}`, '🎟 Contract signing'),
+            ...brands.map((b) => btn(`ui:fx:b:${post.id}:${b}`, `📋 Book it on ${CARD_BRANDS[b].name}`)),
+            btn('ui:iv:n', '✖ No'))],
+        allowedMentions: { parse: [] }
+    });
+}
+
+/** The two posts of a back-and-forth, as facts. */
+async function dramaFacts(guildId, postId) {
+    const p = await getSocial(guildId, postId);
+    const { rows } = await pool.query(
+        `SELECT p.body, c.name FROM ai_social_posts p JOIN characters c ON c.id = p.character_id WHERE p.id = ANY($1::bigint[]) ORDER BY p.id`,
+        [[p.reply_to, p.id].filter(Boolean).map(String)]);
+    return { post: p, text: rows.map((r) => `${r.name} posted: "${r.body}"`).join('\n') };
+}
+
+// ============================================================================ 📢 groups
+
+/** Active tag teams and stables a wrestler is in. */
+async function groupsOf(characterId) {
+    const { rows: t } = await pool.query(
+        `SELECT 'team' AS type, tm.id, tm.name FROM team_members m JOIN teams tm ON tm.id = m.team_id WHERE m.character_id = $1 AND m.left_at IS NULL AND tm.status = 'active'`, [characterId]);
+    const { rows: f } = await pool.query(
+        `SELECT 'faction' AS type, fc.id, fc.name FROM faction_members m JOIN factions fc ON fc.id = m.faction_id WHERE m.character_id = $1 AND m.left_at IS NULL AND fc.status = 'active'`, [characterId]).catch(() => ({ rows: [] }));
+    return [...t, ...f];
+}
+
+async function groupInfo(guildId, type, id) {
+    const q = type === 'team'
+        ? `SELECT tm.name, array_agg(c.name ORDER BY c.name) AS members FROM teams tm JOIN team_members m ON m.team_id = tm.id AND m.left_at IS NULL JOIN characters c ON c.id = m.character_id WHERE tm.id = $1 AND tm.guild_id = $2 GROUP BY tm.name`
+        : `SELECT fc.name, array_agg(c.name ORDER BY c.name) AS members FROM factions fc JOIN faction_members m ON m.faction_id = fc.id AND m.left_at IS NULL JOIN characters c ON c.id = m.character_id WHERE fc.id = $1 AND fc.guild_id = $2 GROUP BY fc.name`;
+    const { rows } = await pool.query(q, [id, guildId]);
+    if (!rows[0]) throw new UserError('That group is gone.');
+    return rows[0];
+}
+
+/** A statement for a whole tag team or stable, by one of its members (preview first, posts instantly on ✅). */
+async function draftGroupPost(guildId, { characterId, userId, groupType, groupId, idea }) {
+    await requireOwnChar(guildId, characterId, userId);
+    const mine = await groupsOf(characterId);
+    if (!mine.some((x) => x.type === groupType && String(x.id) === String(groupId))) throw new UserError('Your wrestler isn\'t in that group anymore.');
+    await socialLimits(guildId, userId);
+    const { rows } = await pool.query(
+        `INSERT INTO ai_social_posts (guild_id, character_id, user_discord_id, idea, group_type, group_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [guildId, characterId, userId, clip(idea, 500), groupType, groupId]);
+    const body = await writeSocial(guildId, rows[0], userId);
+    await pool.query(`UPDATE ai_social_posts SET body = $2 WHERE id = $1`, [rows[0].id, body]);
+    return getSocial(guildId, rows[0].id);
 }
 
 async function removeSocial(client, guildId, id) {
@@ -403,10 +483,12 @@ async function removeSocial(client, guildId, id) {
 async function dirtFacts(guildId) {
     const end = new Date();
     const day = await D.matchLines(guildId, { start: new Date(end.getTime() - D.DAY), end, limit: 30 });
-    const { rows: tips } = await pool.query(`SELECT * FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL ORDER BY id`, [guildId]);
-    if (!day.length && !tips.length) return null;
+    const drama = await D.dramaLines(guildId, new Date(end.getTime() - D.DAY), end, 20); // 4.0: the talk feeds the gossip
+    const { rows: tips } = await pool.query(`SELECT * FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL AND approved ORDER BY id`, [guildId]);
+    if (!day.length && !tips.length && !drama.length) return null;
     const parts = [];
     if (day.length) parts.push(`Results from the last day:\n${day.join('\n')}`);
+    if (drama.length) parts.push(`Social media, callouts and interviews from the last day (great gossip material: who called who out, who fired back, who went quiet, who declined to comment):\n${drama.join('\n')}`);
     const { rows: champs } = await pool.query(
         `SELECT t.name, COALESCE(tm.name, c.name, tr.reign_char_name) AS holder, tr.won_date, tr.defenses,
                 (SELECT MAX(m.created_at) FROM matches m WHERE m.title_id = t.id) AS last_title_match
@@ -418,7 +500,7 @@ async function dirtFacts(guildId) {
     if (st.length) parts.push(`Streaks:\n${st.join('\n')}`);
     const fe = await D.feudLines(guildId);
     if (fe.length) parts.push(`Active feuds:\n${fe.join('\n')}`);
-    if (tips.length) parts.push(`Planted rumors from management (include each one, in gossip style):\n${tips.map((t) => `- ${t.body} [${t.named ? 'you may name names' : 'do NOT name anyone, only hint'}]`).join('\n')}`);
+    if (tips.length) parts.push(`Tips to include (each one, in gossip style):\n${tips.map((t) => `- ${t.body} [${t.named ? 'you may name names' : 'do NOT name anyone, only hint'}]${t.credit ? ` [credit it to "a source close to ${t.credit}"]` : ''}`).join('\n')}`);
     parts.push('For rumors you write from the data above, hint at who it is (e.g. "a certain champion") rather than naming them.');
     return { text: parts.join('\n\n'), tipIds: tips.map((t) => t.id) };
 }
@@ -428,6 +510,84 @@ async function plantTip(guildId, body, named, userId) {
     await pool.query(`INSERT INTO ai_dirt_tips (guild_id, body, named, created_by) VALUES ($1,$2,$3,$4)`, [guildId, clip(body.trim(), 500), named, userId]);
     const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL`, [guildId]);
     return rows[0].n;
+}
+
+/** 4.0 🗣 a player tips off The Dirtsheets (anonymous; staff approve it first). 3 a week. */
+async function submitTip(guildId, userId, { rumor, credit }) {
+    if (!String(rumor || '').trim()) throw new UserError('Type your tip.');
+    const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM ai_dirt_tips WHERE guild_id = $1 AND source = 'player' AND created_by = $2 AND created_at > now() - interval '7 days'`, [guildId, userId]);
+    if (rows[0].n >= 3) throw new UserError('You\'ve sent 3 tips this week. The Dirtsheets is still checking its sources! 🕵️');
+    let creditName = null;
+    if (String(credit || '').trim()) {
+        const c = await findByName(guildId, credit);
+        const [full] = await chars(guildId, [c.id]);
+        if (full.owner_discord_id !== userId) throw new UserError('"A source close to…" has to be one of your own wrestlers (or leave it blank to stay fully anonymous).');
+        creditName = full.name;
+    }
+    await pool.query(`INSERT INTO ai_dirt_tips (guild_id, body, named, created_by, source, approved, credit) VALUES ($1,$2,false,$3,'player',false,$4)`, [guildId, clip(rumor.trim(), 400), userId, creditName]);
+}
+
+// ============================================================================ 🏆 title shot candidates
+
+/** The data for who deserves a shot at a belt: the champion, the #1 contender, and the best candidates by record. */
+async function titleCandidates(guildId, titleId) {
+    const { rows: t } = await pool.query(`SELECT * FROM titles WHERE id = $1 AND guild_id = $2`, [titleId, guildId]);
+    const title = t[0];
+    if (!title) throw new UserError('I could not find that title.');
+    const { rows: r } = await pool.query(
+        `SELECT tr.*, COALESCE(tm.name, c.name) AS holder FROM title_reigns tr LEFT JOIN characters c ON c.id = tr.character_id LEFT JOIN teams tm ON tm.id = tr.team_id
+         WHERE tr.title_id = $1 AND tr.lost_date IS NULL`, [title.id]);
+    const reign = r[0] || null;
+    const { rows: co } = await pool.query(
+        `SELECT COALESCE(tm.name, c.name) AS name FROM contenders co LEFT JOIN characters c ON c.id = co.character_id LEFT JOIN teams tm ON tm.id = co.team_id WHERE co.title_id = $1 AND co.status = 'active'`, [title.id]);
+    const since = new Date(Date.now() - 30 * D.DAY);
+    let cands;
+    if (title.is_tag_title) {
+        const { rows } = await pool.query(
+            `SELECT tm.id, tm.name,
+                    COUNT(DISTINCT m.id) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner)::int AS w,
+                    COUNT(DISTINCT m.id) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner = false)::int AS l,
+                    COUNT(DISTINCT m.id) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner AND m.created_at >= $3)::int AS w30,
+                    COUNT(DISTINCT m.id) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner = false AND m.created_at >= $3)::int AS l30
+             FROM teams tm LEFT JOIN match_participants mp ON mp.team_id = tm.id LEFT JOIN matches m ON m.id = mp.match_id
+             WHERE tm.guild_id = $1 AND tm.division = $2 AND tm.status = 'active' AND tm.id IS DISTINCT FROM $4
+             GROUP BY tm.id, tm.name`, [guildId, title.division, since, reign?.team_id || null]);
+        cands = rows.map((x) => ({ ...x, type: 'team' }));
+    } else {
+        const { rows } = await pool.query(
+            `SELECT c.id, c.name,
+                    COUNT(*) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner)::int AS w,
+                    COUNT(*) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner = false)::int AS l,
+                    COUNT(*) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner AND m.created_at >= $3)::int AS w30,
+                    COUNT(*) FILTER (WHERE m.result_type = 'decisive' AND mp.is_winner = false AND m.created_at >= $3)::int AS l30
+             FROM characters c JOIN users u ON u.id = c.owner_id AND NOT u.is_placeholder
+             LEFT JOIN match_participants mp ON mp.character_id = c.id LEFT JOIN matches m ON m.id = mp.match_id
+             WHERE c.guild_id = $1 AND c.division = $2 AND c.status = 'approved' AND c.id IS DISTINCT FROM $4
+             GROUP BY c.id, c.name`, [guildId, title.division, since, reign?.character_id || null]);
+        cands = rows.map((x) => ({ ...x, type: 'character' }));
+    }
+    const score = (x) => (x.w30 - x.l30) * 3 + (x.w - x.l) + x.w30;
+    cands = cands.filter((x) => x.w + x.l > 0).sort((a, b) => score(b) - score(a)).slice(0, 8);
+    for (const x of cands) x.streak = x.type === 'character' ? ((await D.streakLines(guildId)).find((s) => s.startsWith(`${x.name}:`)) || '') : '';
+    const lines = cands.map((x, i) => `${i + 1}. ${x.name}: ${x.w}-${x.l} all-time, ${x.w30}-${x.l30} in the last 30 days${x.streak ? `, ${x.streak.split(': ')[1]}` : ''}`);
+    let h2h = [];
+    if (reign?.character_id && !title.is_tag_title) {
+        for (const x of cands.slice(0, 5)) {
+            const { rows: hh } = await pool.query(
+                `SELECT COUNT(*) FILTER (WHERE a.is_winner)::int AS w, COUNT(*) FILTER (WHERE a.is_winner = false)::int AS l
+                 FROM match_participants a JOIN match_participants b ON b.match_id = a.match_id JOIN matches m ON m.id = a.match_id
+                 WHERE a.character_id = $1 AND b.character_id = $2 AND m.result_type = 'decisive'`, [x.id, reign.character_id]);
+            if (hh[0].w + hh[0].l) h2h.push(`${x.name} vs the champion: ${hh[0].w}-${hh[0].l}`);
+        }
+    }
+    const facts = [
+        `Title: ${title.name} (${title.is_tag_title ? 'tag title' : 'singles title'})`,
+        reign ? `Champion: ${reign.holder}, ${Math.floor((Date.now() - new Date(reign.won_date)) / D.DAY)} days, ${reign.defenses} defenses` : 'The title is vacant.',
+        co[0] ? `Current #1 contender: ${co[0].name}` : 'No #1 contender right now.',
+        `Candidates by record:\n${lines.join('\n') || 'None with matches yet.'}`,
+        h2h.length ? `Head to head:\n${h2h.join('\n')}` : ''
+    ].filter(Boolean).join('\n\n');
+    return { title, reign, cands, facts };
 }
 
 // ============================================================================ 📬 mailbag
@@ -448,5 +608,6 @@ module.exports = {
     INTERVIEW_MINUTES, SOCIAL_POSTS_PER_DAY, MAILBAG_PER_WEEK,
     findByName, chars, getInterview, startInterview, answererFor, saveAnswers, cleanAnswers, everyoneAnswered, finishInterview, startResponse, expireInterviews, suggestInterview, parseQuestions,
     draftSocial, getSocial, socialPreview, retrySocial, editSocial, cancelSocial, publishSocial, removeSocial, requireOwnChar,
-    dirtFacts, plantTip, askMailbag, mailbagList
+    dirtFacts, plantTip, askMailbag, mailbagList,
+    suggestDrama, dramaFacts, groupsOf, groupInfo, draftGroupPost, submitTip, titleCandidates, imgOf, record, recentFor
 };

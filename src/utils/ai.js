@@ -95,6 +95,42 @@ async function write({ guildId, feature, system, prompt, maxTokens = 600, userId
     return text;
 }
 
+/**
+ * 4.0: one turn of a tool-using conversation (for /liljimmy). Returns Claude's raw reply { content, stop_reason }.
+ */
+async function chat({ guildId, feature, system, messages, tools, maxTokens = 1200, userId = null }) {
+    await requireReady(guildId);
+    const m = model();
+    const body = { model: m, max_tokens: maxTokens, system, messages, tools };
+    let data;
+    if (transport) data = await transport(body);
+    else {
+        let res;
+        try {
+            res = await fetch('https://api.anthropic.com/v1/messages', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(90000)
+            });
+        } catch (e) {
+            throw new UserError('I couldn\'t reach the AI just now. Try again in a minute.');
+        }
+        data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            console.error('AI error:', res.status, JSON.stringify(data).slice(0, 300));
+            if (res.status === 401) throw new UserError('The AI key on Railway isn\'t working (ANTHROPIC_API_KEY).');
+            if (res.status === 429 || res.status === 529) throw new UserError('The AI is busy right now. Try again in a minute.');
+            throw new UserError('The AI had a problem with that one. Try again in a minute.');
+        }
+    }
+    const usage = data.usage || {};
+    await pool.query(
+        `INSERT INTO ai_usage (guild_id, feature, user_discord_id, model, input_tokens, output_tokens, cost_usd) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [guildId, feature, userId, m, usage.input_tokens || 0, usage.output_tokens || 0, costOf(m, usage)]);
+    return { content: data.content || [], stop_reason: data.stop_reason || 'end_turn' };
+}
+
 /** How many times this person used a feature today (UTC), for per-person limits. */
 async function usedToday(guildId, userId, feature) {
     const { rows } = await pool.query(
@@ -103,4 +139,4 @@ async function usedToday(guildId, userId, feature) {
     return rows[0].n;
 }
 
-module.exports = { write, spend, ready, requireReady, usedToday, setClient, getClient, setTransport, configured, model, costOf, PRICES };
+module.exports = { write, chat, spend, ready, requireReady, usedToday, setClient, getClient, setTransport, configured, model, costOf, PRICES };

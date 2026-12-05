@@ -1,5 +1,34 @@
 # Changelog
 
+## 4.0.0 — /liljimmy and a league that talks to itself
+**🤖 /liljimmy, the staff AI assistant**
+- Only staff can use it. Players don't see it in the `/` menu (Discord hides it from anyone without Manage Server; owners can add a staff role under Server Settings → Integrations).
+- It only works in the channel picked in ⚙️ Settings & channels → 🤖 /liljimmy, and answers there in a plain voice.
+- **Ask anything about the league.** It looks up real data: wrestlers, records, head-to-heads, champions and contenders, recent results, what's on the cards, the hottest rivalries, who hasn't wrestled lately.
+- **Have it do things:** book or remove a card match, send an interview, call a contract signing, post as Lil Jimmy or Breaking News, plant a rumor, name a #1 contender.
+- Nothing happens until a staff member presses **✅** on the action (✖ cancels). Up to 4 at a time.
+- It remembers the conversation for 30 minutes so follow-ups work. Type `reset` to start over.
+- No daily limit for staff; the monthly budget still applies.
+
+**🔗 Everything is connected**
+- **The Dirtsheets** now gossips about the talk too: who called who out, who fired back, who declined to comment.
+- **🗞 Catch me up** includes social media and interviews, not just results.
+- **🔥 Feud alerts:** when two wrestlers go back and forth on social media, staff get a message with 👔 Lil Jimmy reacts, 🎟 Contract signing and 📋 Book it on RAW / SmackDown (or LuchaDerpy). Once per pair every 3 days, and it can be switched off.
+
+**🔥 Storylines (staff):** the hottest rivalries of the last 30 days, ranked by callouts, contract signings, rematches and feuds. Pick one for 🎟 Contract signing, 👔 Lil Jimmy hypes it, 🚨 Breaking news, 📋 Book it, or 🎤 Interview either wrestler.
+
+**🏢 Lil Jimmy's office (Home):** players can 📬 Ask Lil Jimmy, or **🗣 Tip the Dirtsheets**: an anonymous rumor (3 a week), optionally credited to "a source close to" one of their own wrestlers. Staff approve tips in 🗂 Waiting rumors before they can be used.
+
+**🎬 Backstage segments:** staff type what happens and who's in it; Claude writes the scene in the wrestlers' voices. It posts in the promo channel.
+
+**📺 FNLW Weekly:** the week's results, title picture, talk and rumors as one recap post. A draft lands for staff on Sundays at 5pm (it can be switched off), or press 📺 Write FNLW Weekly now. It posts in its own channel, or Lil Jimmy's.
+
+**🏆 Title shot candidates (staff):** pick a belt and the AI makes the case for the top 3 contenders from their records (and who's not ready). Pick one to make them #1 contender.
+
+**📢 Team statements:** any member of a tag team or stable can post an official statement for the whole group (🙋 My Wrestlers → 📢 Team statement). It counts toward the 5 posts a day.
+
+- Database change: migration 039.
+
 ## 3.25.0 — Remove things from The Dirtsheets before they post
 - **🗑 Cut rumors from this column…**: a Dirtsheets draft now has a menu listing each rumor. Pick the ones to cut and the rest stays word for word. You can't cut everything; ✖ Skip drops the whole column.
 - **🗂 Waiting rumors** (🤖 AI & Lil Jimmy): see the planted rumors that haven't been used yet, who planted them and whether they name names, and delete any before they go in a column.

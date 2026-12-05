@@ -101,7 +101,86 @@ async function catchUpFacts(guildId, days) {
     if (champs.length) parts.push(`Current champions:\n${champs.join('\n')}`);
     const feuds = await feudLines(guildId);
     if (feuds.length) parts.push(`Active feuds:\n${feuds.join('\n')}`);
-    return { text: parts.join('\n\n'), matches: matches.length };
+    // 4.0: the talk, not just the results
+    const drama = await dramaLines(guildId, start, end, 25);
+    if (drama.length) parts.push(`Social media, callouts and interviews:\n${drama.join('\n')}`);
+    return { text: parts.join('\n\n'), matches: matches.length, drama: drama.length };
 }
 
 module.exports = { matchLines, championLines, bestInWindow, feudLines, streakLines, catchUpFacts, DAY };
+
+/**
+ * 4.0: the talk around the matches: social posts, callouts, comebacks, interviews and no-comments.
+ * One line each, oldest first.
+ */
+async function dramaLines(guildId, start, end, limit = 30) {
+    const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+    const { rows: posts } = await pool.query(
+        `SELECT p.created_at, p.body, p.reply_to, c.name AS who, t.name AS target, g.name AS team, f.name AS faction
+         FROM ai_social_posts p JOIN characters c ON c.id = p.character_id LEFT JOIN characters t ON t.id = p.target_character_id
+         LEFT JOIN teams g ON p.group_type = 'team' AND g.id = p.group_id LEFT JOIN factions f ON p.group_type = 'faction' AND f.id = p.group_id
+         WHERE p.guild_id = $1 AND p.status = 'posted' AND p.created_at >= $2 AND p.created_at < $3 ORDER BY p.created_at DESC LIMIT ${Number(limit)}`,
+        [guildId, start, end]).catch(() => ({ rows: [] }));
+    const { rows: ivs } = await pool.query(
+        `SELECT iv.created_at, iv.kind, iv.answers, iv.character_ids, iv.topic,
+                (SELECT string_agg(c.name, ' & ') FROM characters c WHERE c.id = ANY(iv.character_ids)) AS who
+         FROM ai_interviews iv WHERE iv.guild_id = $1 AND iv.status = 'posted' AND iv.created_at >= $2 AND iv.created_at < $3
+         ORDER BY iv.created_at DESC LIMIT ${Number(limit)}`, [guildId, start, end]).catch(() => ({ rows: [] }));
+    const out = [];
+    for (const p of posts) {
+        const group = p.team || p.faction;
+        const what = group ? `📢 ${group} (statement)` : p.target ? (p.reply_to ? `📱 ${p.who} fired back at ${p.target}` : `📱 ${p.who} called out ${p.target}`) : `📱 ${p.who} posted`;
+        out.push({ at: p.created_at, line: `${day(p.created_at)} · ${what}: "${clip(p.body, 170)}"` });
+    }
+    for (const iv of ivs) {
+        const said = Object.values(iv.answers || {}).flat().filter(Boolean);
+        const kind = iv.kind === 'contract' ? '🎟 Contract signing' : iv.kind === 'response' ? '🎤 Response interview' : '🎤 Interview';
+        out.push({ at: iv.created_at, line: `${day(iv.created_at)} · ${kind} with ${iv.who}: ${said.length ? `"${clip(said[0], 150)}"` : 'DECLINED TO COMMENT'}` });
+    }
+    return out.sort((a, b) => new Date(a.at) - new Date(b.at)).map((x) => x.line);
+}
+
+/**
+ * 4.0 🔥 Storyline tracker: the hottest pairs from the last `days` days.
+ * Callouts / comebacks (3 each), contract signings (3), matches against each other (2), an active feud (+5).
+ */
+async function hotPairs(guildId, days = 30, limit = 10) {
+    const since = new Date(Date.now() - days * DAY);
+    const key = (a, b) => [String(a), String(b)].sort((x, y) => Number(x) - Number(y)).join(':');
+    const pairs = new Map();
+    const bump = (a, b, what, pts) => {
+        if (!a || !b || String(a) === String(b)) return;
+        const k = key(a, b);
+        const p = pairs.get(k) || { a: k.split(':')[0], b: k.split(':')[1], score: 0, callouts: 0, matches: 0, signings: 0, feud: false };
+        p.score += pts;
+        if (what) p[what] += 1;
+        pairs.set(k, p);
+    };
+    const { rows: posts } = await pool.query(
+        `SELECT character_id, target_character_id FROM ai_social_posts WHERE guild_id = $1 AND status = 'posted' AND target_character_id IS NOT NULL AND created_at >= $2`, [guildId, since]).catch(() => ({ rows: [] }));
+    for (const p of posts) bump(p.character_id, p.target_character_id, 'callouts', 3);
+    const { rows: cts } = await pool.query(
+        `SELECT character_ids FROM ai_interviews WHERE guild_id = $1 AND kind = 'contract' AND created_at >= $2`, [guildId, since]).catch(() => ({ rows: [] }));
+    for (const c of cts) bump(c.character_ids[0], c.character_ids[1], 'signings', 3);
+    const { rows: ms } = await pool.query(
+        `SELECT a.character_id AS a, b.character_id AS b FROM match_participants a
+         JOIN match_participants b ON b.match_id = a.match_id AND a.character_id < b.character_id AND (a.team_number IS NULL OR b.team_number IS DISTINCT FROM a.team_number)
+         JOIN matches m ON m.id = a.match_id WHERE m.guild_id = $1 AND m.created_at >= $2`, [guildId, since]);
+    for (const m of ms) bump(m.a, m.b, 'matches', 2);
+    const { rows: fs } = await pool.query(`SELECT char_a, char_b FROM feuds WHERE guild_id = $1 AND status = 'active'`, [guildId]).catch(() => ({ rows: [] }));
+    for (const f of fs) {
+        bump(f.char_a, f.char_b, null, 5);
+        const p = pairs.get(key(f.char_a, f.char_b));
+        if (p) p.feud = true;
+    }
+    const top = [...pairs.values()].filter((p) => p.callouts || p.signings || p.feud || p.matches >= 2).sort((x, y) => y.score - x.score).slice(0, limit);
+    if (!top.length) return [];
+    const ids = [...new Set(top.flatMap((p) => [p.a, p.b]))];
+    const { rows: names } = await pool.query(`SELECT id, name, division FROM characters WHERE id = ANY($1::bigint[]) AND status = 'approved'`, [ids]);
+    const nm = new Map(names.map((r) => [String(r.id), r]));
+    return top.filter((p) => nm.has(p.a) && nm.has(p.b)).map((p) => ({ ...p, aName: nm.get(p.a).name, bName: nm.get(p.b).name, division: nm.get(p.a).division }));
+}
+
+module.exports.dramaLines = dramaLines;
+module.exports.hotPairs = hotPairs;

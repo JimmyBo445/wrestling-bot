@@ -95,6 +95,15 @@ async function tick(client) {
                     if (rowCount) await require('./aiDrafts').dailyDirt(g, date);
                 }
             } catch (err) { console.error('Dirtsheets draft failed:', err.message); }
+            try {
+                // 4.0: 📺 FNLW Weekly draft for staff, Sundays from 5pm (server time zone)
+                const { date, hour } = localNow(g.tz);
+                const sunday = new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
+                if (sunday && hour >= 17 && g.ai_auto_weekly && g.ai_weekly_last !== date && require('./ai').configured()) {
+                    const { rowCount } = await pool.query(`UPDATE guilds SET ai_weekly_last = $1 WHERE guild_id = $2 AND ai_weekly_last IS DISTINCT FROM $1`, [date, g.guild_id]);
+                    if (rowCount) await require('./aiDrafts').weeklyShow(g, date);
+                }
+            } catch (err) { console.error('FNLW Weekly draft failed:', err.message); }
             try { await runTitleWatch(client, g); } catch (err) { console.error('Title watch failed:', err.message); }
         }
     } catch (err) { console.error('Title checks failed:', err.message); }

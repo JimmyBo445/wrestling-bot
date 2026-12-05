@@ -13,7 +13,7 @@ const ai = require('../utils/ai');
 const drafts = require('../utils/aiDrafts');
 const { DEFAULT_LORE, VOICES, systemFor } = require('../utils/aiVoices');
 
-const KINDS = ['ai', 'aim', 'aid', 'cu', 'iv', 'ivm', 'so', 'som', 'mb', 'mbm'];
+const KINDS = ['ai', 'aim', 'aid', 'cu', 'iv', 'ivm', 'so', 'som', 'mb', 'mbm', 'la', 'fx'];
 const P = ButtonStyle.Primary, S = ButtonStyle.Secondary, G = ButtonStyle.Success, D = ButtonStyle.Danger;
 const CATCHUP_PER_DAY = 5;
 const PERIODS = [[1, 'Last day'], [3, '3 days'], [7, 'Week'], [14, '2 weeks'], [30, 'Month']];
@@ -24,7 +24,9 @@ const AUTO = [
     ['question', 'ai_auto_question', '💬 After-show question'],
     ['wotw', 'ai_auto_wotw', '🏅 Wrestler of the Week'],
     ['interviews', 'ai_auto_interviews', '🎤 Interview suggestions'],
-    ['dirt', 'ai_auto_dirt', '📰 Daily Dirtsheets (7pm)']
+    ['dirt', 'ai_auto_dirt', '📰 Daily Dirtsheets (7pm)'],
+    ['drama', 'ai_auto_drama', '🔥 Feud alerts'],
+    ['weekly', 'ai_auto_weekly', '📺 FNLW Weekly (Sun 5pm)']
 ];
 
 function modal(id, title, inputs) {
@@ -55,7 +57,8 @@ async function guild(guildId) {
 
 const CHANNEL_TARGETS = {
     gm: ['ai_gm_channel_id', '👔 Lil Jimmy'], news: ['ai_news_channel_id', '🚨 Breaking News'], promo: ['ai_promo_channel_id', '🎤 Promos & interviews'],
-    social: ['ai_social_channel_id', '📱 Social media'], dirt: ['ai_dirt_channel_id', '📰 The Dirtsheets']
+    social: ['ai_social_channel_id', '📱 Social media'], dirt: ['ai_dirt_channel_id', '📰 The Dirtsheets'],
+    weekly: ['ai_weekly_channel_id', '📺 FNLW Weekly'], assistant: ['ai_assistant_channel_id', '🤖 /liljimmy']
 };
 
 function statusLine(s, owner) {
@@ -77,23 +80,25 @@ async function settingsPanel(interaction, notice = null, work = null) {
         const owner = isOwner(interaction);
         const ch = (id, none = '_not set_') => (id ? `<#${id}>` : none);
         const mail = (await require('../utils/aiStudio').mailbagList(interaction.guildId)).length;
-        const { rows: tips } = await pool.query(`SELECT COUNT(*)::int AS n FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL`, [interaction.guildId]);
+        const { rows: tips } = await pool.query(`SELECT COUNT(*) FILTER (WHERE approved)::int AS n, COUNT(*) FILTER (WHERE NOT approved)::int AS p FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL`, [interaction.guildId]);
         const embed = new EmbedBuilder().setColor(VOICES.gm.color).setTitle('🤖 AI & Lil Jimmy').setDescription([
             statusLine(s, owner),
             owner ? `💵 **This month:** ${money(s.spent)} of ${money(s.cap)} (${s.calls} AI call${s.calls === 1 ? '' : 's'}) · _only you (the server owner) see this_` : null,
             '',
             `👔 Lil Jimmy: ${ch(g.ai_gm_channel_id)} · 🚨 News: ${ch(g.ai_news_channel_id, g.ai_gm_channel_id ? 'Lil Jimmy\'s channel' : '_not set_')}`,
             `🎤 Promos: ${ch(g.ai_promo_channel_id)} · 📱 Social: ${ch(g.ai_social_channel_id)} · 📰 Dirtsheets: ${ch(g.ai_dirt_channel_id)}`,
+            `📺 Weekly: ${ch(g.ai_weekly_channel_id, g.ai_gm_channel_id ? 'Lil Jimmy\'s channel' : '_not set_')} · 🤖 /liljimmy: ${ch(g.ai_assistant_channel_id)}`,
             `📝 Drafts for staff: ${ch(g.admin_channel_id, '_not set (📺 Channels → Staff reminders & bot alerts)_')}`,
             '',
             g.ai_post_now ? '⚡ **Your tools post right away** (📣 💬 📰 📬). Automatic drafts still wait for ✅ Post.' : '**Nothing the AI writes goes out on its own.** Staff press ✅ Post on every draft.',
-            `📬 Mailbag: **${mail}** waiting · 🗣 Planted rumors: **${tips[0].n}** for the next Dirtsheets`
+            `📬 Mailbag: **${mail}** waiting · 🗣 Rumors: **${tips[0].n}** ready${tips[0].p ? ` · **${tips[0].p}** player tip${tips[0].p === 1 ? '' : 's'} to check` : ''}`
         ].filter((x) => x !== null).join('\n'));
         return withNotice({
             embeds: [embed],
             components: [
-                row(btn('ui:ai:say', '📣 Lil Jimmy says…', P), btn('ui:ai:news', '🚨 Breaking news…', P), btn('ui:ai:mb', `📬 Mailbag (${mail})`, mail ? P : S), btn('ui:ai:lore', '📜 League lore')),
-                row(btn('ui:ai:iv', '🎤 Send an interview'), btn('ui:ai:ct', '🎟 Contract signing'), btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:tips', `🗂 Waiting rumors (${tips[0].n})`), btn('ui:ai:dirt', '📰 Write the Dirtsheets now')),
+                row(btn('ui:ai:say', '📣 Lil Jimmy says…', P), btn('ui:ai:news', '🚨 Breaking news…', P), btn('ui:ai:mb', `📬 Mailbag (${mail})`, mail ? P : S), btn('ui:ai:hot', '🔥 Storylines', P), btn('ui:ai:lore', '📜 League lore')),
+                row(btn('ui:ai:iv', '🎤 Send an interview'), btn('ui:ai:ct', '🎟 Contract signing'), btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:tips', `🗂 Waiting rumors (${tips[0].n + tips[0].p})`, tips[0].p ? P : S), btn('ui:ai:dirt', '📰 Write the Dirtsheets now')),
+                row(btn('ui:ai:seg', '🎬 Backstage segment'), btn('ui:ai:wk', '📺 Write FNLW Weekly now'), btn('ui:ai:ts', '🏆 Title shot candidates')),
                 row(btn('ui:ai:set', '⚙️ Settings & channels'), g.ai_paused ? btn('ui:ai:pause:off', '▶ Resume AI', G) : btn('ui:ai:pause:on', '⏸ Pause AI', D), btn('ui:ad:h', '◀ Admin panel'), btn('ui:h:home', '🏠 Home'))
             ]
         }, notice);
@@ -124,8 +129,8 @@ async function settingsScreen(interaction, notice = null) {
             embeds: [embed],
             components: [
                 new ActionRowBuilder().addComponents(pick),
-                row(...toggles.slice(0, 3)), row(...toggles.slice(3)),
-                row(btn('ui:ai:now', `⚡ Staff tools post right away: ${g.ai_post_now ? 'on' : 'off'}`, g.ai_post_now ? G : S)),
+                row(...toggles.slice(0, 3)), row(...toggles.slice(3, 6)),
+                row(...toggles.slice(6), btn('ui:ai:now', `⚡ Post right away: ${g.ai_post_now ? 'on' : 'off'}`, g.ai_post_now ? G : S)),
                 row(...[owner ? btn('ui:ai:cap', `💵 Monthly cap: ${money(s.cap)}`) : null, btn('ui:ai:h', '◀ AI & Lil Jimmy')].filter(Boolean))
             ]
         }, notice);
@@ -180,11 +185,15 @@ async function mailbagScreen(interaction) {
 /** 3.25: 🗂 planted rumors that haven't been used yet; delete any before they go in a column. */
 async function tipsScreen(interaction, notice = null) {
     return open(interaction, async () => {
-        const { rows } = await pool.query(`SELECT * FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL ORDER BY id LIMIT 25`, [interaction.guildId]);
+        const { rows } = await pool.query(`SELECT * FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL ORDER BY approved, id LIMIT 25`, [interaction.guildId]);
+        const line = (t, i) => `**${i + 1}.** ${t.approved ? '' : '🆕 '}${clip(t.body, 200)} · _${t.named ? 'names named' : 'hint only'}_${t.credit ? ` · "a source close to ${t.credit}"` : ''} · ${t.source === 'player' ? `player tip from <@${t.created_by}>${t.approved ? ', approved' : ', **needs ✅**'}` : `by <@${t.created_by}>`}`;
         const embed = new EmbedBuilder().setColor(VOICES.dirt.color).setTitle('🗂 Waiting rumors')
-            .setDescription(rows.length ? `${rows.map((t, i) => `**${i + 1}.** ${clip(t.body, 200)} · _${t.named ? 'names named' : 'hint only'}_ · by <@${t.created_by}>`).join('\n')}\n\nThese go in the next Dirtsheets. Delete any you don't want.`
+            .setDescription(rows.length ? `${rows.map(line).join('\n')}\n\nApproved ones go in the next Dirtsheets. 🆕 player tips need ✅ first (players never see who approved). Delete any you don't want.`
                 : 'No rumors waiting. Plant one with 🗣 Plant a rumor.');
         const components = [];
+        const pending = rows.filter((t) => !t.approved);
+        if (pending.length) components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('ui:ai:tipok').setPlaceholder('✅ Approve player tips…')
+            .setMinValues(1).setMaxValues(pending.length).addOptions(pending.map((t) => ({ label: clip(`${rows.indexOf(t) + 1}. ${t.body}`, 100), value: String(t.id) })))));
         if (rows.length) components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('ui:ai:tipdel').setPlaceholder('🗑 Delete rumors…')
             .setMinValues(1).setMaxValues(rows.length).addOptions(rows.map((t, i) => ({ label: clip(`${i + 1}. ${t.body}`, 100), value: String(t.id) })))));
         components.push(row(btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:h', '◀ AI & Lil Jimmy')));
@@ -192,7 +201,7 @@ async function tipsScreen(interaction, notice = null) {
     });
 }
 
-async function handleSettings(interaction, a, b) {
+async function handleSettings(interaction, a, b, c, d) {
     const gid = interaction.guildId;
     if (a === 'h') return settingsPanel(interaction);
     requireAdmin(interaction, 'use the AI tools');
@@ -243,6 +252,37 @@ async function handleSettings(interaction, a, b) {
     if (a === 'dirt') return privateDraft(interaction, () => drafts.dirtNow(gid, interaction.user.id));
     if (a === 'mb') return mailbagScreen(interaction);
     if (a === 'tips') return tipsScreen(interaction);
+    if (a === 'tipok') {
+        const { rowCount } = await pool.query(`UPDATE ai_dirt_tips SET approved = true WHERE guild_id = $1 AND used_draft_id IS NULL AND id = ANY($2::bigint[])`, [gid, (interaction.values || []).map(String)]);
+        return tipsScreen(interaction, `✅ Approved ${rowCount} tip${rowCount === 1 ? '' : 's'}. They'll go in the next Dirtsheets.`);
+    }
+    if (a === 'hot') return storylinesScreen(interaction);
+    if (a === 'hots') return pairScreen(interaction, ...String(interaction.values?.[0] || '').split(':'));
+    if (a === 'hp') return pairAction(interaction, b, ...String(c || '').split('-'), d);
+    if (a === 'seg') return interaction.showModal(modal('ui:aim:seg', '🎬 Backstage segment', [
+        { id: 'what', label: 'What happens?', long: true, max: 600, placeholder: 'e.g. Cody walks into Roman\'s locker room and tells him he\'s next.' },
+        { id: 'who', label: 'Who\'s in it? (names, separated by commas)', max: 200, placeholder: 'Cody Rhodes, Roman Reigns' }]));
+    if (a === 'wk') return privateDraft(interaction, async () => {
+        const facts = await drafts.weeklyFacts(gid);
+        if (!facts) throw new UserError('Nothing happened this week, so there\'s nothing for FNLW Weekly yet.');
+        return drafts.createDraft(gid, { kind: 'weekly', facts, createdBy: interaction.user.id });
+    });
+    if (a === 'ts') return titlePickScreen(interaction);
+    if (a === 'tss') return titleCandidatesScreen(interaction, interaction.values?.[0]);
+    if (a === 'tsc') {
+        const [type, id] = String(interaction.values?.[0] || '').split('-');
+        return titleCandidatesScreen(interaction, b, async () => {
+            const { withTransaction } = require('../db/pool');
+            const { setContender } = require('../utils/contenderLogic');
+            const { requireTitle } = require('../utils/titleLogic');
+            const title = await requireTitle(gid, b);
+            const q2 = type === 'team' ? `SELECT name, division FROM teams WHERE id = $1 AND guild_id = $2` : `SELECT name, division FROM characters WHERE id = $1 AND guild_id = $2`;
+            const { rows: who } = await pool.query(q2, [id, gid]);
+            if (!who[0]) throw new UserError('I couldn\'t find them.');
+            await withTransaction((cl) => setContender(cl, { guildId: gid, title, subject: { type, id }, subjectDivision: who[0].division, earnedVia: 'admin_award', awardedBy: interaction.user.id }));
+            return `🎯 **${who[0].name}** is now the #1 contender for the **${title.name}**.`;
+        });
+    }
     if (a === 'tipdel') {
         const picks = (interaction.values || []).map(String);
         const { rowCount } = await pool.query(`DELETE FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL AND id = ANY($2::bigint[])`, [gid, picks]);
@@ -289,6 +329,23 @@ async function handleForms(interaction, a, b) {
         return settingsPanel(interaction, null, async () => {
             const n = await require('../utils/aiStudio').plantTip(gid, field(interaction, 'rumor'), named, interaction.user.id);
             return `🗣 Rumor planted (${named ? 'names named' : 'hinted only'}). ${n} will go in the next Dirtsheets.`;
+        });
+    }
+    if (a === 'seg') {
+        const st = require('../utils/aiStudio');
+        const names = field(interaction, 'who').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6);
+        const idea = field(interaction, 'what');
+        return privateDraft(interaction, async () => {
+            if (!names.length) throw new UserError('Name at least one wrestler.');
+            const cs = [];
+            for (const n of names) cs.push(await st.findByName(gid, n));
+            const full = await st.chars(gid, cs.map((x) => x.id));
+            const D = require('../utils/leagueDigest');
+            const drama = (await D.dramaLines(gid, new Date(Date.now() - 14 * D.DAY), new Date(), 40)).filter((l) => full.some((x) => l.includes(x.name))).slice(-6);
+            const people = [];
+            for (const x of full) people.push(`${x.name}: ${x.alignment || 'neutral'}, record ${await st.record(x.id)}${x.finisher ? `, finisher ${x.finisher}` : ''}${x.bio ? `. ${String(x.bio).slice(0, 300)}` : ''}`);
+            const facts = `Staff's idea: ${idea}\n\nWrestlers in the scene:\n${people.join('\n')}${drama.length ? `\n\nRecent talk between them:\n${drama.join('\n')}` : ''}`;
+            return drafts.createDraft(gid, { kind: 'segment', facts, createdBy: interaction.user.id });
         });
     }
     if (a === 'say' || a === 'news') {
@@ -375,7 +432,7 @@ async function catchUp(interaction, a, b) {
             const D = require('../utils/leagueDigest');
             const facts = await D.catchUpFacts(gid, days);
             n = facts.matches;
-            if (!n) text = `😴 A quiet stretch: no matches were logged in the last ${days === 1 ? 'day' : `${days} days`}. Try a longer period.`;
+            if (!n && !facts.drama) text = `😴 A quiet stretch: no matches were logged in the last ${days === 1 ? 'day' : `${days} days`}. Try a longer period.`;
             else {
                 if (!isAdmin(interaction) && (await ai.usedToday(gid, interaction.user.id, 'catchup')) >= CATCHUP_PER_DAY) {
                     throw new UserError(`You've used Catch me up ${CATCHUP_PER_DAY} times today. Try again tomorrow!`);
@@ -392,6 +449,169 @@ async function catchUp(interaction, a, b) {
             components: [periodRow(days), row(btn('ui:h:home', '🏠 Home'))]
         };
     }, { backRows: [periodRow(days)] });
+}
+
+// ------------------------------------------------------------------------- 🔥 storylines (4.0)
+
+async function storylinesScreen(interaction, notice = null) {
+    return open(interaction, async () => {
+        const D = require('../utils/leagueDigest');
+        const pairs = await D.hotPairs(interaction.guildId, 30, 10);
+        const flame = (n) => '🔥'.repeat(Math.min(5, Math.max(1, Math.round(n / 4))));
+        const embed = new EmbedBuilder().setColor(0xE67E22).setTitle('🔥 Storylines · the last 30 days')
+            .setDescription(pairs.length ? `${pairs.map((p, i) => `**${i + 1}. ${p.aName} vs ${p.bName}** ${flame(p.score)}\n${[p.callouts && `📱 ${p.callouts} callout${p.callouts === 1 ? '' : 's'}`, p.matches && `🤼 ${p.matches} match${p.matches === 1 ? '' : 'es'}`, p.signings && `🎟 ${p.signings} signing${p.signings === 1 ? '' : 's'}`, p.feud && '⚔️ active feud'].filter(Boolean).join(' · ')}`).join('\n')}\n\nPick a rivalry to do something with it.`
+                : 'Nothing heating up yet. Callouts on social media, contract signings, rematches and feuds show up here.');
+        const components = [];
+        if (pairs.length) components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('ui:ai:hots').setPlaceholder('Pick a rivalry…')
+            .addOptions(pairs.map((p, i) => ({ label: clip(`${i + 1}. ${p.aName} vs ${p.bName}`, 100), value: `${p.a}:${p.b}` })))));
+        components.push(row(btn('ui:ai:h', '◀ AI & Lil Jimmy')));
+        return withNotice({ embeds: [embed], components, allowedMentions: NOPING }, notice);
+    });
+}
+
+async function pairScreen(interaction, a, b, notice = null) {
+    return open(interaction, async () => {
+        const st = require('../utils/aiStudio');
+        const cs = await st.chars(interaction.guildId, [a, b]);
+        if (cs.length < 2) throw new UserError('One of them is gone.');
+        const D = require('../utils/leagueDigest');
+        const drama = (await D.dramaLines(interaction.guildId, new Date(Date.now() - 30 * D.DAY), new Date(), 60)).filter((l) => l.includes(cs[0].name) && l.includes(cs[1].name)).slice(-5);
+        const { CARD_BRANDS } = require('../utils/constants');
+        const brands = cs[0].division === 'luchaderpy' ? ['luchaderpy'] : ['raw', 'smackdown'];
+        const k = `${cs[0].id}-${cs[1].id}`;
+        const embed = new EmbedBuilder().setColor(0xE67E22).setTitle(`🔥 ${cs[0].name} vs ${cs[1].name}`)
+            .setDescription(`${cs[0].name}: ${await st.record(cs[0].id)} · ${cs[1].name}: ${await st.record(cs[1].id)}${drama.length ? `\n\n**Recent talk**\n${drama.map((l) => clip(l, 220)).join('\n')}` : ''}`);
+        return withNotice({
+            embeds: [embed],
+            components: [
+                row(btn(`ui:ai:hp:c:${k}`, '🎟 Contract signing', P), btn(`ui:ai:hp:j:${k}`, '👔 Lil Jimmy hypes it'), btn(`ui:ai:hp:n:${k}`, '🚨 Breaking news')),
+                row(...brands.map((br) => btn(`ui:ai:hp:b:${k}:${br}`, `📋 Book it on ${CARD_BRANDS[br].name}`)), btn(`ui:ai:hp:i:${cs[0].id}-${cs[1].id}`, clip(`🎤 Interview ${cs[0].name}`, 80)), btn(`ui:ai:hp:i:${cs[1].id}-${cs[0].id}`, clip(`🎤 Interview ${cs[1].name}`, 80))),
+                row(btn('ui:ai:hot', '◀ Storylines'))
+            ]
+        }, notice);
+    });
+}
+
+/** One-tap actions for a rivalry (from 🔥 Storylines or a feud alert). */
+async function rivalryAction(interaction, act, a, b, brand) {
+    const gid = interaction.guildId;
+    const st = require('../utils/aiStudio');
+    const cs = await st.chars(gid, [a, b]);
+    if (cs.length < 2) throw new UserError('One of them is gone.');
+    const D = require('../utils/leagueDigest');
+    const factsOf = async () => {
+        const drama = (await D.dramaLines(gid, new Date(Date.now() - 30 * D.DAY), new Date(), 60)).filter((l) => l.includes(cs[0].name) && l.includes(cs[1].name)).slice(-6);
+        const h2h = await require('../utils/aiAssistant').readTool(gid, 'head_to_head', { wrestler1: cs[0].name, wrestler2: cs[1].name }).catch(() => '');
+        return `${cs[0].name} (${await st.record(cs[0].id)}) vs ${cs[1].name} (${await st.record(cs[1].id)})\n${h2h}\n${drama.length ? `Recent talk:\n${drama.join('\n')}` : ''}`;
+    };
+    if (act === 'j' || act === 'n') return { draft: async () => drafts.createDraft(gid, { kind: act === 'j' ? 'hype' : 'news', facts: act === 'n' ? `Write about the heated rivalry between ${cs[0].name} and ${cs[1].name}.\n${await factsOf()}` : await factsOf(), createdBy: interaction.user.id }) };
+    if (act === 'c') {
+        await st.startInterview(interaction.client, gid, { kind: 'contract', characterIds: [cs[0].id, cs[1].id], topic: `their rivalry\n${await factsOf()}`.slice(0, 1500), createdBy: interaction.user.id });
+        return { notice: `🎟 Contract signing called: **${cs[0].name}** and **${cs[1].name}** were pinged in the promo channel.` };
+    }
+    if (act === 'i') {
+        await st.startInterview(interaction.client, gid, { characterIds: [cs[0].id], topic: `their rivalry with ${cs[1].name}\n${await factsOf()}`.slice(0, 1500), createdBy: interaction.user.id });
+        return { notice: `🎤 Jimmy Jefferson is on his way to **${cs[0].name}**.` };
+    }
+    if (act === 'b') {
+        const svc = require('../utils/cardService');
+        const r = await svc.addMatchToCard(gid, brand, { matchType: 'singles', characterIds: [String(cs[0].id), String(cs[1].id)], createdBy: interaction.user.id });
+        return { notice: `📋 Booked **${cs[0].name} vs ${cs[1].name}** as ${svc.divisionLabel(r.division)} match ${r.number} on ${svc.brandLabel(brand)}.` };
+    }
+    throw new UserError('That button is from an older version.');
+}
+
+async function pairAction(interaction, act, a, b, brand) {
+    requireAdmin(interaction, 'use the AI tools');
+    if (act === 'j' || act === 'n') {
+        const r = await rivalryAction(interaction, act, a, b, brand);
+        return privateDraft(interaction, r.draft);
+    }
+    let notice;
+    try { notice = (await rivalryAction(interaction, act, a, b, brand)).notice; } catch (e) {
+        if (!(e instanceof UserError) && !(e?.name === 'DoubleBooked')) throw e;
+        notice = `⚠️ ${e.message}`;
+    }
+    return pairScreen(interaction, ...(act === 'i' ? [a, b].sort((x, y) => Number(x) - Number(y)) : [a, b]), notice);
+}
+
+/** 🔥 Feud alert buttons in the staff channel. */
+async function handleDramaButton(interaction, a, postId, brand) {
+    requireAdmin(interaction, 'use the AI tools');
+    const st = require('../utils/aiStudio');
+    const { post, text } = await st.dramaFacts(interaction.guildId, postId);
+    const x = post.character_id, y = post.target_character_id;
+    if (a === 'j') return privateDraft(interaction, () => drafts.createDraft(interaction.guildId, { kind: 'reaction', facts: text, createdBy: interaction.user.id }));
+    await interaction.deferUpdate();
+    let msg;
+    try { msg = (await rivalryAction(interaction, a, x, y, brand)).notice; } catch (e) {
+        if (!(e instanceof UserError)) throw e;
+        msg = `⚠️ ${e.message}`;
+    }
+    return interaction.editReply({ content: `${msg} (by <@${interaction.user.id}>)`, components: [], allowedMentions: NOPING });
+}
+
+// ------------------------------------------------------------------------- 🏆 title shot candidates (4.0)
+
+async function titlePickScreen(interaction) {
+    return open(interaction, async () => {
+        const { rows } = await pool.query(`SELECT id, name, division FROM titles WHERE guild_id = $1 ORDER BY division, name LIMIT 25`, [interaction.guildId]);
+        return {
+            embeds: [new EmbedBuilder().setColor(0xD4AF37).setTitle('🏆 Title shot candidates').setDescription(rows.length ? 'Pick a belt. The AI makes the case for who deserves a shot, from their records. You decide.' : 'No titles yet.')],
+            components: [...(rows.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('ui:ai:tss').setPlaceholder('Pick a belt…')
+                .addOptions(rows.map((t) => ({ label: clip(t.name, 100), value: String(t.id) }))))] : []), row(btn('ui:ai:h', '◀ AI & Lil Jimmy'))]
+        };
+    });
+}
+
+async function titleCandidatesScreen(interaction, titleId, work = null) {
+    requireAdmin(interaction, 'use the AI tools');
+    return open(interaction, async () => {
+        let notice = null;
+        if (work) { try { notice = await work(); } catch (e) { if (!(e instanceof UserError)) throw e; notice = `⚠️ ${e.message}`; } }
+        const st = require('../utils/aiStudio');
+        const data = await st.titleCandidates(interaction.guildId, titleId);
+        let text;
+        if (!data.cands.length) text = 'Nobody in this division has a record yet.';
+        else {
+            const g = await guild(interaction.guildId);
+            text = await ai.write({ guildId: interaction.guildId, feature: 'title_candidates', userId: interaction.user.id, system: systemFor('assistant', g.ai_lore),
+                prompt: `Make the case for the top 3 candidates for a shot at this title, best first. For each: name in bold, then 1 to 2 sentences on why, using only these facts. Then one line on who is NOT ready yet and why. No predictions of who would win.\n\n${data.facts}`, maxTokens: 600 });
+        }
+        const embed = new EmbedBuilder().setColor(0xD4AF37).setTitle(`🏆 Who deserves a shot at the ${data.title.name}?`)
+            .setDescription(clip(`${data.reign ? `Champion: **${data.reign.holder}**` : '**Vacant**'}\n\n${text}`, 4000)).setFooter({ text: 'Only staff see this. Nothing changes unless you pick someone below.' });
+        const components = [];
+        if (data.cands.length) components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`ui:ai:tsc:${data.title.id}`).setPlaceholder('🎯 Make someone #1 contender…')
+            .addOptions(data.cands.slice(0, 8).map((x) => ({ label: clip(x.name, 100), value: `${x.type}-${x.id}`, description: clip(`${x.w}-${x.l} all-time · ${x.w30}-${x.l30} last 30 days`, 100) })))));
+        components.push(row(btn('ui:ai:ts', '◀ Pick another belt'), btn('ui:ai:h', '◀ AI & Lil Jimmy')));
+        return withNotice({ embeds: [embed], components, allowedMentions: NOPING }, notice);
+    });
+}
+
+// ------------------------------------------------------------------------- 🤖 /liljimmy buttons (4.0)
+
+async function handleAssistantButton(interaction, a, id) {
+    requireAdmin(interaction, 'confirm /liljimmy actions');
+    const asst = require('../utils/aiAssistant');
+    await interaction.deferUpdate();
+    let line;
+    try {
+        if (a === 'y') line = (await asst.runAction(interaction.client, interaction.guildId, id, interaction.user.id)).result;
+        else { const act = await asst.cancelAction(interaction.guildId, id, interaction.user.id); line = `✖ Cancelled: ${act.summary}`; }
+    } catch (e) { if (!(e instanceof UserError)) throw e; line = `⚠️ ${e.message}`; }
+    // rebuild the buttons for whatever is still waiting
+    const idsOnMsg = [];
+    for (const r of interaction.message?.components || []) {
+        for (const c of r.components || []) {
+            const cid = c.customId || c.custom_id || c.data?.custom_id || '';
+            const m = /^ui:la:y:(\d+)$/.exec(cid);
+            if (m) idsOnMsg.push(m[1]);
+        }
+    }
+    const { rows } = idsOnMsg.length ? await pool.query(`SELECT id, summary FROM ai_actions WHERE id = ANY($1::bigint[]) AND status = 'pending' ORDER BY id`, [idsOnMsg]) : { rows: [] };
+    const left = require('../commands/liljimmy').actionRows(rows);
+    const prev = (interaction.message?.content || '').split('\n').filter((l) => l && !/nothing happens until you press/.test(l));
+    return interaction.editReply({ content: [...prev, `${line} _(by <@${interaction.user.id}>)_`, rows.length ? 'Still waiting for ✅:' : null].filter(Boolean).join('\n'), components: left, allowedMentions: NOPING });
 }
 
 // ------------------------------------------------------------------------- 🎤 interviews (players answer, staff send)
@@ -454,7 +674,7 @@ async function handleInterview(interaction, kind, a, b, c, d) {
 
 // ------------------------------------------------------------------------- 📱 social posts
 
-async function handleSocial(interaction, kind, a, b) {
+async function handleSocial(interaction, kind, a, b, c) {
     const gid = interaction.guildId;
     const st = require('../utils/aiStudio');
     const uid = interaction.user.id;
@@ -463,6 +683,26 @@ async function handleSocial(interaction, kind, a, b) {
         return interaction.showModal(modal(`ui:som:n:${ch.id}`, `📱 Post as ${ch.name}`, [
             { id: 'idea', label: 'What do you want to say? (rough is fine)', long: true, max: 400, placeholder: 'e.g. I want the US title and Cody is ducking me' },
             { id: 'target', label: 'Calling someone out? Their name (optional)', max: 60, required: false }]));
+    }
+    if (kind === 'so' && (a === 'g' || a === 'gs')) { // 4.0 📢 team / stable statement
+        const ch = await st.requireOwnChar(gid, b, uid);
+        const groups = await st.groupsOf(ch.id);
+        const pick = a === 'gs' ? interaction.values?.[0] : groups.length === 1 ? `${groups[0].type}-${groups[0].id}` : null;
+        if (!groups.length) throw new UserError(`**${ch.name}** isn't in a tag team or stable.`);
+        if (!pick) {
+            return open(interaction, async () => ({
+                content: `📢 Which group is **${ch.name}** speaking for?`,
+                components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`ui:so:gs:${ch.id}`).setPlaceholder('Pick a group')
+                    .addOptions(groups.slice(0, 25).map((x) => ({ label: clip(x.name, 100), value: `${x.type}-${x.id}`, description: x.type === 'team' ? 'Tag team' : 'Stable' }))))]
+            }));
+        }
+        const grp = groups.find((x) => `${x.type}-${x.id}` === pick);
+        return interaction.showModal(modal(`ui:som:g:${ch.id}:${pick}`, clip(`📢 ${grp?.name || 'Group'} statement`, 45), [
+            { id: 'idea', label: 'What should the statement say?', long: true, max: 400, placeholder: 'e.g. We\'re coming for the tag titles and nobody can stop us' }]));
+    }
+    if (kind === 'som' && a === 'g') {
+        const [type, gidStr] = String(c || '').split('-');
+        return open(interaction, async () => st.socialPreview(gid, await st.draftGroupPost(gid, { characterId: b, userId: uid, groupType: type, groupId: gidStr, idea: field(interaction, 'idea') })));
     }
     if (kind === 'so' && a === 'r') { // 💬 Respond (public button on a callout)
         const p = await st.getSocial(gid, b);
@@ -511,7 +751,21 @@ async function handleSocial(interaction, kind, a, b) {
 
 // ------------------------------------------------------------------------- 📬 mailbag (players)
 
-async function handleMailbag(interaction, kind) {
+async function handleMailbag(interaction, kind, a) {
+    if (kind === 'mb' && a === 'o') { // 4.0: Lil Jimmy's office
+        return open(interaction, async () => ({
+            embeds: [new EmbedBuilder().setColor(VOICES.gm.color).setTitle('🏢 Lil Jimmy\'s office')
+                .setDescription('📬 **Ask Lil Jimmy** a question. If he picks it, you get pinged when he answers. (3 a week)\n🗣 **Tip the Dirtsheets**: send a rumor. It\'s anonymous; staff check it first. (3 a week)')],
+            components: [row(btn('ui:mb:h', '📬 Ask Lil Jimmy', P), btn('ui:mb:t', '🗣 Tip the Dirtsheets'), btn('ui:h:home', '🏠 Home'))]
+        }));
+    }
+    if (kind === 'mb' && a === 't') return interaction.showModal(modal('ui:mbm:t', '🗣 Tip the Dirtsheets', [
+        { id: 'rumor', label: 'Your tip (it stays anonymous)', long: true, max: 400, placeholder: 'e.g. A certain tag team is about to break up…' },
+        { id: 'credit', label: '"A source close to…" one of YOUR wrestlers?', max: 60, required: false, placeholder: 'Leave blank to stay fully anonymous' }]));
+    if (kind === 'mbm' && a === 't') {
+        await require('../utils/aiStudio').submitTip(interaction.guildId, interaction.user.id, { rumor: field(interaction, 'rumor'), credit: field(interaction, 'credit') });
+        return interaction.reply({ content: '🗣 Tip sent! Staff check it first. If it makes the Dirtsheets, nobody will know it came from you. 🤫', flags: EPHEMERAL });
+    }
     if (kind === 'mb') return interaction.showModal(modal('ui:mbm:q', '📬 Ask Lil Jimmy', [{ id: 'q', label: 'Your question for the GM', long: true, max: 400, placeholder: 'e.g. When do I get my title shot?!' }]));
     await require('../utils/aiStudio').askMailbag(interaction.guildId, interaction.user.id, field(interaction, 'q'));
     return interaction.reply({ content: '📬 Sent to Lil Jimmy! If he picks your question, you\'ll get pinged when he answers.', flags: EPHEMERAL });
@@ -522,9 +776,11 @@ async function handleMailbag(interaction, kind) {
 async function handle(interaction, parts) {
     const [, kind, a, b, c, d] = parts;
     if (kind === 'iv' || kind === 'ivm') return handleInterview(interaction, kind, a, b, c, d);
-    if (kind === 'so' || kind === 'som') return handleSocial(interaction, kind, a, b);
-    if (kind === 'mb' || kind === 'mbm') return handleMailbag(interaction, kind);
-    if (kind === 'ai') return handleSettings(interaction, a, b);
+    if (kind === 'so' || kind === 'som') return handleSocial(interaction, kind, a, b, c);
+    if (kind === 'mb' || kind === 'mbm') return handleMailbag(interaction, kind, a);
+    if (kind === 'ai') return handleSettings(interaction, a, b, c, d);
+    if (kind === 'la') return handleAssistantButton(interaction, a, b);
+    if (kind === 'fx') return handleDramaButton(interaction, a, b, c);
     if (kind === 'aim') return handleForms(interaction, a, b);
     if (kind === 'aid') return handleDraft(interaction, a, b);
     if (kind === 'cu') return catchUp(interaction, a, b);

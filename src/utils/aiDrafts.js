@@ -12,7 +12,7 @@ const { NO_MENTIONS } = require('./discordHelpers');
 const KIND_LABEL = {
     announce: 'Lil Jimmy announcement', news: 'Breaking News', card: 'Lil Jimmy announces the card',
     title: 'Title change', upset: 'Big upset', question: 'After-show discussion question', wotw: 'Wrestler of the Week',
-    dirt: 'The Dirtsheets', mailbag: 'Mailbag answer'
+    dirt: 'The Dirtsheets', mailbag: 'Mailbag answer', segment: 'Backstage segment', weekly: 'FNLW Weekly', reaction: 'Lil Jimmy reacts', hype: 'Lil Jimmy hypes a rivalry'
 };
 
 // What the AI is asked to do for each kind. The facts follow.
@@ -24,6 +24,10 @@ const ASK = {
     upset: 'There was a big upset. React to it. The records show why it was a surprise.',
     question: 'The show below just finished. Ask the locker room ONE fun discussion question about what happened, the kind of hot take people will argue about. 1 to 3 sentences. End with the question.',
     dirt: 'Write today\'s edition of The Dirtsheets from the facts below.',
+    hype: 'These two have a heated rivalry (facts below). Hype it up as the GM and tease that something big is coming. Do NOT announce a match or decision.',
+    segment: 'Write this backstage segment. Staff\'s idea for what happens is first; the wrestlers in it follow.',
+    weekly: 'Write this week\'s FNLW Weekly from the facts below.',
+    reaction: 'Two wrestlers are going back and forth on social media (their posts are below). React to it as the GM: hype it up, maybe tease that you\'re watching. Do NOT announce a match or decision.',
     mailbag: 'A member sent this question to your mailbag. Answer it in your voice in 2 to 4 sentences. Never promise a match, title shot or decision; if it needs one, say you\'ll look into it in a fun way.',
     wotw: 'Crown the Wrestler of the Week. The first wrestler listed has the best week. Name them, say why using their record, and give a shout-out to one runner-up. Keep it short.'
 };
@@ -47,7 +51,7 @@ async function getDraft(guildId, id) {
 }
 
 /** Makes a draft (calls the AI). Returns the saved row. */
-async function createDraft(guildId, { kind, voice = kind === 'news' ? 'news' : kind === 'dirt' ? 'dirt' : 'gm', facts, ref = null, createdBy = 'auto', extra = null }) {
+async function createDraft(guildId, { kind, voice = ({ news: 'news', dirt: 'dirt', segment: 'scene', weekly: 'weekly' })[kind] || 'gm', facts, ref = null, createdBy = 'auto', extra = null }) {
     const body = await generate(guildId, voice, kind, facts, createdBy === 'auto' ? null : createdBy);
     const { rows } = await pool.query(
         `INSERT INTO ai_drafts (guild_id, kind, voice, facts, ref, body, created_by, extra) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
@@ -79,6 +83,8 @@ async function cutItems(guildId, id, picks) {
 /** Where a voice posts. */
 function channelFor(g, voice) {
     if (voice === 'dirt') return g.ai_dirt_channel_id;
+    if (voice === 'scene') return g.ai_promo_channel_id || g.ai_gm_channel_id;
+    if (voice === 'weekly') return g.ai_weekly_channel_id || g.ai_gm_channel_id;
     return voice === 'news' ? (g.ai_news_channel_id || g.ai_gm_channel_id) : g.ai_gm_channel_id;
 }
 
@@ -88,6 +94,8 @@ function publicEmbed(d) {
     const e = new EmbedBuilder().setColor(v.color).setDescription(d.body).setTimestamp(new Date());
     if (d.voice === 'news') e.setTitle('🚨 FNLW BREAKING NEWS');
     else if (d.voice === 'dirt') e.setTitle('📰 THE DIRTSHEETS').setFooter({ text: 'Rumors. Unconfirmed. Probably.' });
+    else if (d.voice === 'scene') e.setTitle('🎬 Backstage…');
+    else if (d.voice === 'weekly') e.setTitle('📺 FNLW WEEKLY').setFooter({ text: 'This week in FNLW' });
     else e.setAuthor({ name: `${v.emoji} ${v.name} · ${v.title}` });
     if (d.kind === 'mailbag') {
         e.setTitle(`📬 Lil Jimmy's Mailbag${d.official ? ' · ✅ OFFICIAL' : ''}`);
@@ -120,7 +128,7 @@ async function staffPayload(d, notice = null) {
     }
     embed.setFooter({ text: `Nothing is posted until staff press ✅. ${ch ? 'It will post in the channel below.' : 'No channel is set for this yet.'}` });
     const other = d.voice === 'news' ? '👔 Write as Lil Jimmy' : '🚨 Write as Breaking News';
-    const canSwitch = !['dirt', 'mailbag'].includes(d.kind);
+    const canSwitch = !['dirt', 'mailbag', 'segment', 'weekly'].includes(d.kind);
     if (d.kind === 'mailbag' && d.extra?.question) embed.setDescription(`**Question:** ${d.extra.question}\n\n${d.body || '_empty_'}`);
     return {
         content: [notice, ch ? `Posts in <#${ch}>.` : '⚠️ Pick a channel first: 🛠 Admin panel → 🤖 AI & Lil Jimmy.'].filter(Boolean).join('\n'),
@@ -238,6 +246,33 @@ async function dailyDirt(g, key) {
     return sendToStaff(g.guild_id, { kind: 'dirt', ref: `dirt:${key}`, facts: f.text, extra: { tipIds: f.tipIds } });
 }
 
+/** 4.0 📺 FNLW Weekly: the facts for the last 7 days (null when nothing happened). */
+async function weeklyFacts(guildId) {
+    const D = require('./leagueDigest');
+    const end = new Date();
+    const start = new Date(end.getTime() - 7 * D.DAY);
+    const matches = await D.matchLines(guildId, { start, end, limit: 60 });
+    const drama = await D.dramaLines(guildId, start, end, 25);
+    if (!matches.length && !drama.length) return null;
+    const parts = [`Results this week:\n${matches.join('\n') || 'None.'}`];
+    const best = await D.bestInWindow(guildId, start, end, 5);
+    if (best.length) parts.push(`Best records this week:\n${best.map((b) => `${b.name}: ${b.w}-${b.l}`).join('\n')}`);
+    const champs = await D.championLines(guildId);
+    if (champs.length) parts.push(`Champions:\n${champs.join('\n')}`);
+    if (drama.length) parts.push(`Social media, callouts and interviews:\n${drama.join('\n')}`);
+    const { rows: dirt } = await pool.query(`SELECT body FROM ai_drafts WHERE guild_id = $1 AND kind = 'dirt' AND status = 'posted' AND created_at >= $2 ORDER BY id DESC LIMIT 3`, [guildId, start]);
+    if (dirt.length) parts.push(`This week's Dirtsheets rumors:\n${dirt.map((d) => d.body).join('\n---\n').slice(0, 2500)}`);
+    return parts.join('\n\n');
+}
+
+/** Sundays 5pm: FNLW Weekly draft for staff. */
+async function weeklyShow(g, key) {
+    if (!g.ai_auto_weekly) return null;
+    const facts = await weeklyFacts(g.guild_id);
+    if (!facts) return null;
+    return sendToStaff(g.guild_id, { kind: 'weekly', ref: `weekly:${key}`, facts });
+}
+
 /** Staff press 📰 Write the Dirtsheets now. */
 async function dirtNow(guildId, userId) {
     const f = await require('./aiStudio').dirtFacts(guildId);
@@ -352,5 +387,5 @@ async function weeklyWotw(g, key) {
 
 module.exports = {
     KIND_LABEL, createDraft, getDraft, staffPayload, publicEmbed, sendToStaff, postDraft, retryDraft, editDraft, skipDraft,
-    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor, toggleOfficial, dailyDirt, dirtNow, mailbagDraft, takeDown, cutItems, itemsOf
+    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor, toggleOfficial, dailyDirt, dirtNow, mailbagDraft, takeDown, cutItems, itemsOf, weeklyFacts, weeklyShow, later
 };

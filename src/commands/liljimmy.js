@@ -1,0 +1,48 @@
+// 4.0: /liljimmy, the staff AI assistant. Staff only (hidden from everyone without Manage Server; server owners can add a
+// staff role under Server Settings → Integrations), and only in the channel picked in 🤖 AI & Lil Jimmy → ⚙️ Settings.
+const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { pool } = require('../db/pool');
+const { requireAdmin, EPHEMERAL } = require('../utils/discordHelpers');
+const { UserError } = require('../utils/errors');
+
+const data = new SlashCommandBuilder()
+    .setName('liljimmy')
+    .setDescription('[Staff] Ask the AI about the league, or have it do things for you (you confirm first)')
+    .setDMPermission(false)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption((o) => o.setName('ask').setDescription('e.g. who deserves a US title shot? / put Roman vs Cody on RAW / reset').setRequired(true).setMaxLength(1500));
+
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** A ✅ Do it / ✖ row for each proposed action (at most 4). */
+function actionRows(actions) {
+    return actions.slice(0, 4).map((a) => new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`ui:la:y:${a.id}`).setLabel(clip(`✅ ${a.summary}`, 80)).setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(`ui:la:n:${a.id}`).setLabel('✖').setStyle(ButtonStyle.Secondary)));
+}
+
+/** The answer, with a ✅ Do it / ✖ row for each proposed action. */
+function answerPayload(question, text, actions, userId) {
+    const embed = new EmbedBuilder().setColor(0x5865F2).setAuthor({ name: '🤖 Lil Jimmy · staff assistant' })
+        .setDescription(clip(text, 4000)).setFooter({ text: `Asked: ${clip(question, 150)}` });
+    const components = actionRows(actions);
+    return { content: actions.length ? `<@${userId}>, nothing happens until you press ✅.` : null, embeds: [embed], components, allowedMentions: { parse: [] } };
+}
+
+module.exports = {
+    data,
+    answerPayload,
+    actionRows,
+    async execute(interaction) {
+        requireAdmin(interaction, 'use /liljimmy');
+        const { rows } = await pool.query(`SELECT ai_assistant_channel_id FROM guilds WHERE guild_id = $1`, [interaction.guildId]);
+        const chId = rows[0]?.ai_assistant_channel_id;
+        if (!chId) throw new UserError('Pick /liljimmy\'s channel first: 🛠 Admin panel → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels → 📺 Set a channel for… → 🤖 /liljimmy.');
+        if (chId !== interaction.channelId) return interaction.reply({ content: `🤖 /liljimmy works in <#${chId}>.`, flags: EPHEMERAL });
+        await require('../utils/ai').requireReady(interaction.guildId);
+        const question = interaction.options.getString('ask');
+        await interaction.deferReply();
+        const res = await require('../utils/aiAssistant').ask(interaction.guildId, interaction.channelId, interaction.user.id, question);
+        return interaction.editReply(answerPayload(question, res.text, res.actions, interaction.user.id));
+    }
+};

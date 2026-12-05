@@ -237,6 +237,8 @@ ai.setClient(client);
         assert.match(m.payload.embeds[0].data.title, /THE DIRTSHEETS/);
         assert.strictEqual((await q(`select count(*)::int n from ai_dirt_tips where used_draft_id is null`))[0].n, 0);
         await f.pool.query(`update matches set created_at = now() - interval '3 days'`);
+        await f.pool.query(`update ai_social_posts set created_at = now() - interval '3 days'`); // 4.0: the talk counts too
+        await f.pool.query(`update ai_interviews set created_at = now() - interval '3 days'`);
         const g = (await q(`select * from guilds where guild_id=$1`, [G]))[0];
         assert.strictEqual(await drafts.dailyDirt(g, '2026-12-04'), null);
         i = await click('ui:ai:dirt', priv(ADM));
@@ -245,7 +247,9 @@ ai.setClient(client);
 
     await t('📬 mailbag: players ask (3 a week), staff answer, ⭐ official, asker is pinged', async () => {
         let i = await click('ui:h:home', priv(P('p5')));
-        assert.ok(ids(i).includes('ui:mb:h'));
+        assert.ok(ids(i).includes('ui:mb:o'));
+        i = await click('ui:mb:o', priv(P('p5')));
+        assert.ok(ids(i).includes('ui:mb:h') && ids(i).includes('ui:mb:t'));
         i = await click('ui:mb:h', P('p5'));
         assert.strictEqual(modalOf(i).id, 'ui:mbm:q');
         i = await click('ui:mbm:q', { ...P('p5'), fields: { q: 'When do I get my title shot?' } });
