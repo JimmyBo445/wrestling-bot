@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.25.0 — Remove things from The Dirtsheets before they post
+- **🗑 Cut rumors from this column…**: a Dirtsheets draft now has a menu listing each rumor. Pick the ones to cut and the rest stays word for word. You can't cut everything; ✖ Skip drops the whole column.
+- **🗂 Waiting rumors** (🤖 AI & Lil Jimmy): see the planted rumors that haven't been used yet, who planted them and whether they name names, and delete any before they go in a column.
+
 ## 3.24.0 — ⚡ Post right away
 - New switch in 🤖 AI & Lil Jimmy → ⚙️ Settings & channels: **⚡ Staff tools post right away**. When it's on, 📣 Lil Jimmy says, 🚨 Breaking news, 📰 Write the Dirtsheets now and mailbag answers skip the draft check: the AI writes it and it posts immediately.
 - Every posted AI message now has **🗑 Take it down** (staff), which deletes it.

@@ -93,7 +93,7 @@ async function settingsPanel(interaction, notice = null, work = null) {
             embeds: [embed],
             components: [
                 row(btn('ui:ai:say', '📣 Lil Jimmy says…', P), btn('ui:ai:news', '🚨 Breaking news…', P), btn('ui:ai:mb', `📬 Mailbag (${mail})`, mail ? P : S), btn('ui:ai:lore', '📜 League lore')),
-                row(btn('ui:ai:iv', '🎤 Send an interview'), btn('ui:ai:ct', '🎟 Contract signing'), btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:dirt', '📰 Write the Dirtsheets now')),
+                row(btn('ui:ai:iv', '🎤 Send an interview'), btn('ui:ai:ct', '🎟 Contract signing'), btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:tips', `🗂 Waiting rumors (${tips[0].n})`), btn('ui:ai:dirt', '📰 Write the Dirtsheets now')),
                 row(btn('ui:ai:set', '⚙️ Settings & channels'), g.ai_paused ? btn('ui:ai:pause:off', '▶ Resume AI', G) : btn('ui:ai:pause:on', '⏸ Pause AI', D), btn('ui:ad:h', '◀ Admin panel'), btn('ui:h:home', '🏠 Home'))
             ]
         }, notice);
@@ -177,6 +177,21 @@ async function mailbagScreen(interaction) {
     });
 }
 
+/** 3.25: 🗂 planted rumors that haven't been used yet; delete any before they go in a column. */
+async function tipsScreen(interaction, notice = null) {
+    return open(interaction, async () => {
+        const { rows } = await pool.query(`SELECT * FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL ORDER BY id LIMIT 25`, [interaction.guildId]);
+        const embed = new EmbedBuilder().setColor(VOICES.dirt.color).setTitle('🗂 Waiting rumors')
+            .setDescription(rows.length ? `${rows.map((t, i) => `**${i + 1}.** ${clip(t.body, 200)} · _${t.named ? 'names named' : 'hint only'}_ · by <@${t.created_by}>`).join('\n')}\n\nThese go in the next Dirtsheets. Delete any you don't want.`
+                : 'No rumors waiting. Plant one with 🗣 Plant a rumor.');
+        const components = [];
+        if (rows.length) components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('ui:ai:tipdel').setPlaceholder('🗑 Delete rumors…')
+            .setMinValues(1).setMaxValues(rows.length).addOptions(rows.map((t, i) => ({ label: clip(`${i + 1}. ${t.body}`, 100), value: String(t.id) })))));
+        components.push(row(btn('ui:ai:tip', '🗣 Plant a rumor'), btn('ui:ai:h', '◀ AI & Lil Jimmy')));
+        return withNotice({ embeds: [embed], components, allowedMentions: NOPING }, notice);
+    });
+}
+
 async function handleSettings(interaction, a, b) {
     const gid = interaction.guildId;
     if (a === 'h') return settingsPanel(interaction);
@@ -227,6 +242,12 @@ async function handleSettings(interaction, a, b) {
         { id: 'named', label: 'Name names? Type yes or no', max: 3, value: 'no', required: false }]));
     if (a === 'dirt') return privateDraft(interaction, () => drafts.dirtNow(gid, interaction.user.id));
     if (a === 'mb') return mailbagScreen(interaction);
+    if (a === 'tips') return tipsScreen(interaction);
+    if (a === 'tipdel') {
+        const picks = (interaction.values || []).map(String);
+        const { rowCount } = await pool.query(`DELETE FROM ai_dirt_tips WHERE guild_id = $1 AND used_draft_id IS NULL AND id = ANY($2::bigint[])`, [gid, picks]);
+        return tipsScreen(interaction, `🗑 Deleted ${rowCount} rumor${rowCount === 1 ? '' : 's'}. ${rowCount ? 'They won\'t go in the Dirtsheets.' : ''}`);
+    }
     if (a === 'mbs') return privateDraft(interaction, () => drafts.mailbagDraft(gid, interaction.values?.[0], interaction.user.id));
     throw new UserError('That button is from an older version.');
 }
@@ -314,6 +335,7 @@ async function handleDraft(interaction, a, id) {
         else if (a === 'r') { d = await drafts.retryDraft(gid, id, interaction.user.id); notice = '🔄 Here\'s a new version.'; }
         else if (a === 'v') { d = await drafts.retryDraft(gid, id, interaction.user.id, { switchVoice: true }); notice = '🔁 Rewritten in the other voice.'; }
         else if (a === 'x') { d = await drafts.skipDraft(gid, id, interaction.user.id); }
+        else if (a === 'cut') { d = await drafts.cutItems(gid, id, interaction.values); notice = `🗑 Cut ${interaction.values.length} rumor${interaction.values.length === 1 ? '' : 's'}. The rest is unchanged.`; }
         else if (a === 'del') { d = await drafts.takeDown(interaction.client, gid, id, interaction.user.id); }
         else if (a === 'o') { d = await drafts.toggleOfficial(gid, id); notice = d.official ? '⭐ This answer will be posted as **official**.' : 'Not official anymore.'; }
         else throw new UserError('That button is from an older version.');

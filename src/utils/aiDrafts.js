@@ -1,7 +1,7 @@
 // 3.22: everything the AI writes starts as a draft that staff check first.
 // ✅ Post · 🔄 Try again · 🔁 Other voice · ✏️ Edit · ✖ Skip. Nothing reaches the server until staff press ✅.
 
-const { EmbedBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder } = require('discord.js');
 const { pool } = require('../db/pool');
 const { UserError } = require('./errors');
 const ai = require('./ai');
@@ -53,6 +53,27 @@ async function createDraft(guildId, { kind, voice = kind === 'news' ? 'news' : k
         `INSERT INTO ai_drafts (guild_id, kind, voice, facts, ref, body, created_by, extra) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
         [guildId, kind, voice, facts, ref, body, createdBy, extra ? JSON.stringify(extra) : null]);
     return rows[0];
+}
+
+/** 3.25: a Dirtsheets draft split into its rumors (paragraphs, or lines when it's one block). */
+function itemsOf(body) {
+    const text = String(body || '').trim();
+    const paras = text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (paras.length > 1) return { items: paras, sep: '\n\n' };
+    return { items: text.split('\n').map((x) => x.trim()).filter(Boolean), sep: '\n' };
+}
+
+/** 3.25: 🗑 cuts the picked rumors out of a draft; the rest stays word for word. */
+async function cutItems(guildId, id, picks) {
+    const d = await getDraft(guildId, id);
+    if (d.status !== 'pending') throw new UserError('That draft is already done.');
+    const { items, sep } = itemsOf(d.body);
+    const drop = new Set((picks || []).map(Number));
+    const keep = items.filter((_, i) => !drop.has(i));
+    if (!drop.size) throw new UserError('Pick at least one rumor to cut.');
+    if (!keep.length) throw new UserError('That would cut everything. Press ✖ Skip to drop the whole column.');
+    await pool.query(`UPDATE ai_drafts SET body = $2 WHERE id = $1`, [id, keep.join(sep)]);
+    return getDraft(guildId, id);
 }
 
 /** Where a voice posts. */
@@ -110,7 +131,11 @@ async function staffPayload(d, notice = null) {
             ...(canSwitch ? [btn(`ui:aid:v:${d.id}`, other)] : []),
             ...(d.kind === 'mailbag' ? [btn(`ui:aid:o:${d.id}`, d.official ? '⭐ Official: on' : '⭐ Make it official', d.official ? ButtonStyle.Primary : ButtonStyle.Secondary)] : []),
             btn(`ui:aid:e:${d.id}`, '✏️ Edit'),
-            btn(`ui:aid:x:${d.id}`, '✖ Skip', ButtonStyle.Danger))],
+            btn(`ui:aid:x:${d.id}`, '✖ Skip', ButtonStyle.Danger)),
+        // 3.25: The Dirtsheets: cut single rumors
+        ...(d.kind === 'dirt' && itemsOf(d.body).items.length > 1 ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`ui:aid:cut:${d.id}`)
+            .setPlaceholder('🗑 Cut rumors from this column…').setMinValues(1).setMaxValues(Math.min(25, itemsOf(d.body).items.length - 1))
+            .addOptions(itemsOf(d.body).items.slice(0, 25).map((x, i) => ({ label: clip(`${i + 1}. ${x.replace(/\*\*/g, '')}`, 100), value: String(i) }))))] : [])],
         allowedMentions: NO_MENTIONS
     };
 }
@@ -327,5 +352,5 @@ async function weeklyWotw(g, key) {
 
 module.exports = {
     KIND_LABEL, createDraft, getDraft, staffPayload, publicEmbed, sendToStaff, postDraft, retryDraft, editDraft, skipDraft,
-    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor, toggleOfficial, dailyDirt, dirtNow, mailbagDraft, takeDown
+    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor, toggleOfficial, dailyDirt, dirtNow, mailbagDraft, takeDown, cutItems, itemsOf
 };
