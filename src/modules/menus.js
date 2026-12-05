@@ -28,13 +28,14 @@ function homePayload(interaction, serverName) {
             '📋 **Roster** (plus Hall of Fame and injuries) · 🙋 **My Wrestlers** (edit yours here)',
             '📊 **Stats** for any wrestler · 🎖 **Legacy** honor roll and award votes',
             '👥 **Teams & Factions** · 🔥 **Feuds** · 🏟 **Tournaments** · 📝 **Contracts**',
-            '🗞 **Catch me up**: what happened while you were away',
+            '🗞 **Catch me up**: what happened while you were away · 📬 **Ask Lil Jimmy**, the GM',
+            '📱 Post on social media as your wrestler: 🙋 My Wrestlers → 📱 Post',
             '❓ **Help**: how to use the bot',
             admin ? '🛠 **Staff Tools**: approvals, cards, titles, channels. Staff also get edit buttons inside every section.' : null
         ].filter((x) => x !== null).join('\n'));
     const rows = [
         row(btn('ui:h:champs', '🏆 Champions', ButtonStyle.Primary), btn('ui:h:show', '📅 Next Show', ButtonStyle.Primary), btn('ui:h:results', '📰 Results', ButtonStyle.Primary), btn('ui:h:stand', '📈 Standings', ButtonStyle.Primary), btn('ui:cu:h', '🗞 Catch me up', ButtonStyle.Primary)),
-        row(btn('ui:h:roster', '📋 Roster'), btn('ui:h:mine', '🙋 My Wrestlers'), btn('ui:h:stats', '📊 Stats'), btn('ui:h:legacy', '🎖 Legacy')),
+        row(btn('ui:h:roster', '📋 Roster'), btn('ui:h:mine', '🙋 My Wrestlers'), btn('ui:h:stats', '📊 Stats'), btn('ui:h:legacy', '🎖 Legacy'), btn('ui:mb:h', '📬 Ask Lil Jimmy')),
         row(btn('ui:h:teams', '👥 Teams & Factions'), btn('ui:h:feuds', '🔥 Feuds'), btn('ui:h:tourn', '🏟 Tournaments'), btn('ui:h:contract', '📝 Contracts'), btn('ui:h:help', '❓ Help'))
     ];
     if (admin) rows.push(row(btn('ui:h:staff', '🛠 Staff Tools', ButtonStyle.Success)));
@@ -249,10 +250,13 @@ async function whoisPayload(interaction, { ownerId = null, characterId = null, m
             if (isAdmin(interaction)) acts.push(btn(`ui:ws:v:${focus.id}`, '🛠 Staff', ButtonStyle.Danger)); // 3.5: retire, transfer, division…
             components.push(row(...acts));
         }
-        // 3.13: swap a Men's/Women's character for an open one
+        // 3.13: swap a Men's/Women's character for an open one · 3.23: 📱 post on social media as them
+        const own = [];
+        if (String(ownerId) === String(interaction.user.id) && focus.status === 'approved') own.push(btn(`ui:so:n:${focus.id}`, `📱 Post as ${clip(focus.name, 40)}`, ButtonStyle.Primary));
         if (String(ownerId) === String(interaction.user.id) && focus.status === 'approved' && ['mens', 'womens', 'luchaderpy'].includes(focus.division)) {
-            components.push(row(btn(`ui:sw:o:${focus.id}`, `🔄 Switch ${clip(focus.name, 40)} for an open character`), btn('ui:rq:h:mw', '🙋 Request a character')));
+            own.push(btn(`ui:sw:o:${focus.id}`, `🔄 Switch ${clip(focus.name, 40)} for an open character`), btn('ui:rq:h:mw', '🙋 Request a character'));
         }
+        if (own.length) components.push(row(...own));
     }
     if (mine && !chars.length) components.push(row(btn('ui:rq:h:mw', '🙋 Request a character', ButtonStyle.Success), btn('ui:mk:h', '🆕 Make a custom wrestler'), btn('ui:mr:h', '📨 My requests')));
     return { embeds: [embed], components, allowedMentions: NOPING };

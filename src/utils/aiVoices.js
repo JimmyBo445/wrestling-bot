@@ -38,6 +38,30 @@ const VOICES = {
             'Start with one punchy all-caps headline line, then 2 to 4 short sentences in a serious, excited news voice. Third person only.'
         ].join(' ')
     },
+    jj: {
+        name: 'Jimmy Jefferson',
+        title: 'Backstage Interviewer',
+        emoji: '🎤',
+        color: 0x1ABC9C,
+        about: [
+            'You are Jimmy Jefferson, FNLW\'s backstage interviewer.',
+            'You are a huge fanboy of the legendary Steve Jefferson (no relation... probably) and you find ways to bring him up.',
+            'You are a little sus in a funny, harmless, PG way: oddly specific compliments, lingering a bit too long, weird side comments. Never creepy or sexual.',
+            'You still ask real, pointed wrestling questions that get people talking.'
+        ].join(' ')
+    },
+    dirt: {
+        name: 'The Dirtsheets',
+        title: 'Rumors & Gossip',
+        emoji: '📰',
+        color: 0x7F8C8D,
+        about: [
+            'You write The Dirtsheets, FNLW\'s gossip column, like a wrestling rumor site.',
+            'Use phrases like "sources say", "word backstage is", "we are hearing". Short punchy items with emojis, 3 to 6 rumors.',
+            'Everything is in the wrestling world (kayfabe). Hint instead of naming when told to ("a certain champion", "a top star in the women\'s division").',
+            'Under 1500 characters. No headline at the top, just the items.'
+        ].join(' ')
+    },
     recap: {
         name: 'FNLW',
         title: 'Catch me up',
@@ -51,10 +75,25 @@ const VOICES = {
     }
 };
 
-/** The system prompt for a voice, with the league lore. */
-function systemFor(voice, lore) {
-    const v = VOICES[voice];
-    return `${v.about}\n\nLeague lore (background you can reference, never contradict):\n${(lore && lore.trim()) || DEFAULT_LORE}\n\n${RULES}`;
+/** A wrestler speaking as themselves on social media (3.23). */
+function wrestlerAbout(c) {
+    const bits = [
+        `You are ${c.name}, a wrestler in FNLW, posting on social media in character.`,
+        c.alignment ? `You are a ${c.alignment}.` : null,
+        c.finisher ? `Your finisher is ${c.finisher}.` : null,
+        c.catchphrase ? `Your catchphrase: "${c.catchphrase}".` : null,
+        c.bio ? `About you: ${String(c.bio).slice(0, 600)}` : null,
+        c.record ? `Your record: ${c.record}.` : null,
+        'Write ONE short social media post (1 to 4 sentences, under 400 characters) based on the player\'s idea. Keep their meaning; make it sound like a real wrestler\'s post. Emojis are okay. No hashtag spam (one or two max).',
+        'If the player\'s idea would break the ground rules, write a tame version instead.'
+    ];
+    return bits.filter(Boolean).join(' ');
 }
 
-module.exports = { VOICES, DEFAULT_LORE, systemFor };
+/** The system prompt for a voice, with the league lore. */
+function systemFor(voice, lore, about = null) {
+    const v = VOICES[voice];
+    return `${about || v.about}\n\nLeague lore (background you can reference, never contradict):\n${(lore && lore.trim()) || DEFAULT_LORE}\n\n${RULES}`;
+}
+
+module.exports = { VOICES, DEFAULT_LORE, systemFor, wrestlerAbout };

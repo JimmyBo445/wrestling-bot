@@ -23,6 +23,8 @@ client.once(Events.ClientReady, async (c) => {
     require('./utils/historyChannel').setClient(c);
     require('./utils/signupBooked').setClient(c);
     require('./utils/ai').setClient(c); // 3.22: AI drafts post to the staff channel
+    // 3.23: every minute, post Jimmy Jefferson interviews whose 30 minutes are up
+    setInterval(() => require('./utils/aiStudio').expireInterviews(c).catch((err) => console.error('Interview timer failed:', err.message)), 60 * 1000);
     require('./utils/menuPost').load(c).catch((err) => console.error('Menu post startup failed:', err.message));
     require('./utils/rosterBoard').refreshAll(c).catch((err) => console.error('Roster channel startup failed:', err.message));
     if (process.env.AUTO_DEPLOY_COMMANDS !== 'false') {

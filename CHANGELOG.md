@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.23.0 — AI parts 2–4: interviews, social posts, The Dirtsheets, mailbag
+- **🎤 Jimmy Jefferson interviews** (🤖 AI & Lil Jimmy → 🎤 Send an interview):
+  - Staff type a wrestler's name and, optionally, what it's about. Jimmy writes 3 questions and pings the player in the **promo channel** with a **🎤 Answer Jimmy Jefferson** button that only they can use.
+  - The player answers in a private form, then picks **✨ Clean it up** (spelling and grammar only) or **📝 Post as-is**. Their words are never changed beyond that.
+  - The finished interview posts all at once with Jimmy's intro and sign-off. With no answer in **30 minutes**, it says "*declined to comment*".
+  - Jimmy is a Steve Jefferson fanboy and a little sus, PG.
+- **🎟 Contract signings**: staff pick two wrestlers and what's at stake. Both answer the same questions, and it posts once both are in or time runs out.
+- **Big moments**: after a title change or a big upset, staff get "Send Jimmy Jefferson?" with 📨 buttons for the winner and the loser. Nothing is sent until staff press one, and it costs nothing until then. After an interview about a match, staff can press **💬 Ask (opponent) to respond**.
+- **📱 Social posts** (🙋 My Wrestlers → 📱 Post as…, only the wrestler's player):
+  - Type a rough idea and, optionally, who you're calling out. The AI writes it in your wrestler's voice; preview with ✅ Post, 🔄 Try again, ✏️ Edit, ✖ Cancel.
+  - Posts go to the social channel with the wrestler's name and picture.
+  - A callout pings the other player with a **💬 Respond** button.
+  - 5 posts a day per player. Staff can 🗑 remove a post.
+- **📰 The Dirtsheets**:
+  - A gossip column drafted **daily at 7pm** for staff to approve. It's skipped when nothing happened that day.
+  - Staff can **🗣 Plant a rumor**, choosing per rumor whether it names names or only hints, and **📰 Write the Dirtsheets now**.
+  - Rumors from league data only hint ("a certain champion").
+- **📬 Lil Jimmy's mailbag**:
+  - Players press **📬 Ask Lil Jimmy** on Home (3 questions a week).
+  - Staff pick a question in 🤖 → 📬 Mailbag and Lil Jimmy drafts an answer. Staff can mark it **⭐ official**; posting it pings the person who asked.
+- 🤖 AI & Lil Jimmy is reorganized: tools on the main screen; channels, automatic switches and the budget (owner only) under **⚙️ Settings & channels**. New switches: 🎤 Interview suggestions and 📰 Daily Dirtsheets.
+- Database change: migration 037.
+
 ## 3.22.1 — The AI budget is owner-only
 - Only the **server owner** sees what the AI has spent and can change the monthly cap. Other staff don't see any dollar amounts in 🤖 AI & Lil Jimmy, and the 💵 Monthly cap button is hidden from them.
 - Other staff can still ⏸ Pause and ▶ Resume the AI.

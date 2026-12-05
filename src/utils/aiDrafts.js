@@ -11,7 +11,8 @@ const { NO_MENTIONS } = require('./discordHelpers');
 
 const KIND_LABEL = {
     announce: 'Lil Jimmy announcement', news: 'Breaking News', card: 'Lil Jimmy announces the card',
-    title: 'Title change', upset: 'Big upset', question: 'After-show discussion question', wotw: 'Wrestler of the Week'
+    title: 'Title change', upset: 'Big upset', question: 'After-show discussion question', wotw: 'Wrestler of the Week',
+    dirt: 'The Dirtsheets', mailbag: 'Mailbag answer'
 };
 
 // What the AI is asked to do for each kind. The facts follow.
@@ -22,6 +23,8 @@ const ASK = {
     title: 'A championship just changed hands. React to it.',
     upset: 'There was a big upset. React to it. The records show why it was a surprise.',
     question: 'The show below just finished. Ask the locker room ONE fun discussion question about what happened, the kind of hot take people will argue about. 1 to 3 sentences. End with the question.',
+    dirt: 'Write today\'s edition of The Dirtsheets from the facts below.',
+    mailbag: 'A member sent this question to your mailbag. Answer it in your voice in 2 to 4 sentences. Never promise a match, title shot or decision; if it needs one, say you\'ll look into it in a fun way.',
     wotw: 'Crown the Wrestler of the Week. The first wrestler listed has the best week. Name them, say why using their record, and give a shout-out to one runner-up. Keep it short.'
 };
 
@@ -44,16 +47,17 @@ async function getDraft(guildId, id) {
 }
 
 /** Makes a draft (calls the AI). Returns the saved row. */
-async function createDraft(guildId, { kind, voice = kind === 'news' ? 'news' : 'gm', facts, ref = null, createdBy = 'auto' }) {
+async function createDraft(guildId, { kind, voice = kind === 'news' ? 'news' : kind === 'dirt' ? 'dirt' : 'gm', facts, ref = null, createdBy = 'auto', extra = null }) {
     const body = await generate(guildId, voice, kind, facts, createdBy === 'auto' ? null : createdBy);
     const { rows } = await pool.query(
-        `INSERT INTO ai_drafts (guild_id, kind, voice, facts, ref, body, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-        [guildId, kind, voice, facts, ref, body, createdBy]);
+        `INSERT INTO ai_drafts (guild_id, kind, voice, facts, ref, body, created_by, extra) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [guildId, kind, voice, facts, ref, body, createdBy, extra ? JSON.stringify(extra) : null]);
     return rows[0];
 }
 
 /** Where a voice posts. */
 function channelFor(g, voice) {
+    if (voice === 'dirt') return g.ai_dirt_channel_id;
     return voice === 'news' ? (g.ai_news_channel_id || g.ai_gm_channel_id) : g.ai_gm_channel_id;
 }
 
@@ -62,7 +66,13 @@ function publicEmbed(d) {
     const v = VOICES[d.voice];
     const e = new EmbedBuilder().setColor(v.color).setDescription(d.body).setTimestamp(new Date());
     if (d.voice === 'news') e.setTitle('🚨 FNLW BREAKING NEWS');
+    else if (d.voice === 'dirt') e.setTitle('📰 THE DIRTSHEETS').setFooter({ text: 'Rumors. Unconfirmed. Probably.' });
     else e.setAuthor({ name: `${v.emoji} ${v.name} · ${v.title}` });
+    if (d.kind === 'mailbag') {
+        e.setTitle(`📬 Lil Jimmy's Mailbag${d.official ? ' · ✅ OFFICIAL' : ''}`);
+        if (d.extra?.question) e.setDescription(`**<@${d.extra.asker}> asks:** ${d.extra.question}\n\n${d.body}`);
+        if (d.official) e.setFooter({ text: '✅ This answer is official.' });
+    }
     return e;
 }
 
@@ -83,13 +93,16 @@ async function staffPayload(d, notice = null) {
     }
     embed.setFooter({ text: `Nothing is posted until staff press ✅. ${ch ? 'It will post in the channel below.' : 'No channel is set for this yet.'}` });
     const other = d.voice === 'news' ? '👔 Write as Lil Jimmy' : '🚨 Write as Breaking News';
+    const canSwitch = !['dirt', 'mailbag'].includes(d.kind);
+    if (d.kind === 'mailbag' && d.extra?.question) embed.setDescription(`**Question:** ${d.extra.question}\n\n${d.body || '_empty_'}`);
     return {
         content: [notice, ch ? `Posts in <#${ch}>.` : '⚠️ Pick a channel first: 🛠 Admin panel → 🤖 AI & Lil Jimmy.'].filter(Boolean).join('\n'),
         embeds: [embed],
         components: [row(
             btn(`ui:aid:p:${d.id}`, '✅ Post', ButtonStyle.Success, !ch),
             btn(`ui:aid:r:${d.id}`, '🔄 Try again'),
-            btn(`ui:aid:v:${d.id}`, other),
+            ...(canSwitch ? [btn(`ui:aid:v:${d.id}`, other)] : []),
+            ...(d.kind === 'mailbag' ? [btn(`ui:aid:o:${d.id}`, d.official ? '⭐ Official: on' : '⭐ Make it official', d.official ? ButtonStyle.Primary : ButtonStyle.Secondary)] : []),
             btn(`ui:aid:e:${d.id}`, '✏️ Edit'),
             btn(`ui:aid:x:${d.id}`, '✖ Skip', ButtonStyle.Danger))],
         allowedMentions: NO_MENTIONS
@@ -131,8 +144,11 @@ async function postDraft(client, guildId, id, userId) {
     if (!ch?.send) throw new UserError(`I can't post in <#${chId}>. Check I can see it and send messages there.`);
     const { rowCount } = await pool.query(`UPDATE ai_drafts SET status = 'posted', decided_by = $3, decided_at = now(), posted_channel_id = $4 WHERE id = $1 AND guild_id = $2 AND status = 'pending'`, [id, guildId, userId, chId]);
     if (!rowCount) throw new UserError('Someone else already handled that draft.');
-    const msg = await ch.send({ embeds: [publicEmbed(d)], allowedMentions: NO_MENTIONS });
+    const asker = d.kind === 'mailbag' ? d.extra?.asker : null;
+    const msg = await ch.send({ content: asker ? `📬 <@${asker}>, Lil Jimmy answered your question!` : null, embeds: [publicEmbed(d)], allowedMentions: asker ? { users: [asker] } : NO_MENTIONS });
     await pool.query(`UPDATE ai_drafts SET posted_message_id = $2 WHERE id = $1`, [id, msg.id]);
+    if (d.kind === 'dirt') await pool.query(`UPDATE ai_dirt_tips SET used_draft_id = $2 WHERE guild_id = $1 AND used_draft_id IS NULL AND id = ANY($3::bigint[])`, [guildId, id, d.extra?.tipIds || []]);
+    if (d.kind === 'mailbag' && d.extra?.mailId) await pool.query(`UPDATE ai_mailbag SET status = 'answered' WHERE id = $1`, [d.extra.mailId]);
     return getDraft(guildId, id);
 }
 
@@ -157,42 +173,90 @@ async function editDraft(guildId, id, text) {
 
 async function skipDraft(guildId, id, userId) {
     await pool.query(`UPDATE ai_drafts SET status = 'skipped', decided_by = $3, decided_at = now() WHERE id = $1 AND guild_id = $2 AND status = 'pending'`, [id, guildId, userId]);
+    const d = await getDraft(guildId, id);
+    if (d.kind === 'mailbag' && d.extra?.mailId) await pool.query(`UPDATE ai_mailbag SET status = 'skipped' WHERE id = $1`, [d.extra.mailId]);
+    return d;
+}
+
+/** Mailbag: ⭐ marks Lil Jimmy's answer as official (or not). */
+async function toggleOfficial(guildId, id) {
+    const d = await getDraft(guildId, id);
+    if (d.status !== 'pending') throw new UserError('That draft is already done.');
+    await pool.query(`UPDATE ai_drafts SET official = NOT official WHERE id = $1`, [id]);
     return getDraft(guildId, id);
+}
+
+/** Daily at 7pm: The Dirtsheets draft for staff (skipped when nothing new happened). */
+async function dailyDirt(g, key) {
+    if (!g.ai_auto_dirt || !g.ai_dirt_channel_id) return null;
+    const f = await require('./aiStudio').dirtFacts(g.guild_id);
+    if (!f) return null;
+    return sendToStaff(g.guild_id, { kind: 'dirt', ref: `dirt:${key}`, facts: f.text, extra: { tipIds: f.tipIds } });
+}
+
+/** Staff press 📰 Write the Dirtsheets now. */
+async function dirtNow(guildId, userId) {
+    const f = await require('./aiStudio').dirtFacts(guildId);
+    if (!f) throw new UserError('Nothing new to gossip about: no matches in the last day and no planted rumors. Plant one with 🗣 Plant a rumor.');
+    return createDraft(guildId, { kind: 'dirt', facts: f.text, extra: { tipIds: f.tipIds }, createdBy: userId });
+}
+
+/** Staff pick a mailbag question: Lil Jimmy drafts an answer. */
+async function mailbagDraft(guildId, mailId, userId) {
+    const { rows } = await pool.query(`SELECT * FROM ai_mailbag WHERE id = $1 AND guild_id = $2`, [mailId, guildId]);
+    const m = rows[0];
+    if (!m || m.status === 'answered') throw new UserError('That question is gone or already answered.');
+    const d = await createDraft(guildId, { kind: 'mailbag', facts: `Question: ${m.question}`, createdBy: userId, extra: { question: m.question, asker: m.user_discord_id, mailId: m.id } });
+    await pool.query(`UPDATE ai_mailbag SET status = 'drafted', draft_id = $2 WHERE id = $1`, [m.id, d.id]);
+    return d;
 }
 
 // --------------------------------------------------------------------------- automatic moments
 
-/** After a match is logged: title changes and big upsets. */
+/** After a match is logged: title changes and big upsets → a draft and/or an interview suggestion for staff. */
 function afterMatch(guildId, result) {
     if (!ai.configured()) return;
     later(async () => {
         const g = await guild(guildId);
-        if (!g.ai_auto_titles || result.resultType !== 'decisive') return;
+        if ((!g.ai_auto_titles && !g.ai_auto_interviews) || result.resultType !== 'decisive') return;
         const winners = result.characters.filter((_, i) => result.winnerIdx.includes(i));
         const losers = result.characters.filter((_, i) => !result.winnerIdx.includes(i));
         const D = require('./leagueDigest');
         const line = (await D.matchLines(guildId, { ids: [result.matchId], limit: 1 }))[0] || '';
         const type = result.effect?.type;
+        let moment = null;
         if (type === 'title_change' || type === 'new_reign') {
             const prev = type === 'title_change' && result.effect?.dethroned?.name ? `Previous champion: ${result.effect.dethroned.name}.` : '';
-            return sendToStaff(guildId, { kind: 'title', ref: `match:${result.matchId}`, facts: `The match: ${line}\nNew champion: ${winners.map((c) => c.name).join(' & ')} won the ${result.title?.name}. ${prev}\nThey beat: ${losers.map((c) => c.name).join(', ')}.` });
-        }
-        if (result.teamMode || winners.length !== 1) return;
-        const rec = async (id) => {
-            const { rows } = await pool.query(
-                `SELECT COUNT(*) FILTER (WHERE mp.is_winner)::int AS w, COUNT(*) FILTER (WHERE mp.is_winner = false)::int AS l
-                 FROM match_participants mp JOIN matches m ON m.id = mp.match_id
-                 WHERE mp.character_id = $1 AND m.result_type = 'decisive' AND m.id <> $2`, [id, result.matchId]);
-            return rows[0];
-        };
-        const w = await rec(winners[0].id);
-        const pct = (r) => (r.w + r.l ? (r.w * 100) / (r.w + r.l) : 0);
-        for (const l of losers) {
-            const lr = await rec(l.id);
-            if (w.w + w.l >= 5 && lr.w + lr.l >= 5 && pct(lr) - pct(w) >= 25) {
-                return sendToStaff(guildId, { kind: 'upset', ref: `match:${result.matchId}`, facts: `The match: ${line}\nWinner's record before tonight: ${winners[0].name} ${w.w}-${w.l}.\nLoser's record before tonight: ${l.name} ${lr.w}-${lr.l}.` });
+            moment = {
+                kind: 'title', loser: losers.length === 1 ? losers[0] : null, reason: `**${winners.map((c) => c.name).join(' & ')}** just won the **${result.title?.name}**`,
+                facts: `The match: ${line}\nNew champion: ${winners.map((c) => c.name).join(' & ')} won the ${result.title?.name}. ${prev}\nThey beat: ${losers.map((c) => c.name).join(', ')}.`
+            };
+        } else if (!result.teamMode && winners.length === 1) {
+            const rec = async (id) => {
+                const { rows } = await pool.query(
+                    `SELECT COUNT(*) FILTER (WHERE mp.is_winner)::int AS w, COUNT(*) FILTER (WHERE mp.is_winner = false)::int AS l
+                     FROM match_participants mp JOIN matches m ON m.id = mp.match_id
+                     WHERE mp.character_id = $1 AND m.result_type = 'decisive' AND m.id <> $2`, [id, result.matchId]);
+                return rows[0];
+            };
+            const w = await rec(winners[0].id);
+            const pct = (r) => (r.w + r.l ? (r.w * 100) / (r.w + r.l) : 0);
+            for (const l of losers) {
+                const lr = await rec(l.id);
+                if (w.w + w.l >= 5 && lr.w + lr.l >= 5 && pct(lr) - pct(w) >= 25) {
+                    moment = {
+                        kind: 'upset', loser: l, reason: `**${winners[0].name}** (${w.w}-${w.l}) upset **${l.name}** (${lr.w}-${lr.l})`,
+                        facts: `The match: ${line}\nWinner's record before tonight: ${winners[0].name} ${w.w}-${w.l}.\nLoser's record before tonight: ${l.name} ${lr.w}-${lr.l}.`
+                    };
+                    break;
+                }
             }
         }
+        if (!moment) return;
+        if (g.ai_auto_interviews && !result.teamMode && winners.length === 1) {
+            await require('./aiStudio').suggestInterview(ai.getClient(), guildId, { matchId: result.matchId, winner: winners[0], loser: moment.loser, reason: moment.reason }).catch((e) => console.error('Interview suggestion failed:', e.message));
+        }
+        if (g.ai_auto_titles) await sendToStaff(guildId, { kind: moment.kind, ref: `match:${result.matchId}`, facts: moment.facts });
     });
 }
 
@@ -244,5 +308,5 @@ async function weeklyWotw(g, key) {
 
 module.exports = {
     KIND_LABEL, createDraft, getDraft, staffPayload, publicEmbed, sendToStaff, postDraft, retryDraft, editDraft, skipDraft,
-    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor
+    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor, toggleOfficial, dailyDirt, dirtNow, mailbagDraft
 };

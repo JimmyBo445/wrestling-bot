@@ -37,12 +37,15 @@ const lastCall = () => calls[calls.length - 1];
         i = await click('ui:ai:h', priv(OWN));
         assert.match(text(i), /✅ \*\*Ready/);
         assert.match(text(i), /\$0\.00 of \$15\.00/);
-        for (const x of ['ui:ai:say', 'ui:ai:news', 'ui:ai:lore', 'ui:ai:ch:gm', 'ui:ai:ch:news', 'ui:ai:cap', 'ui:ai:pause:on', 'ui:ai:auto:card', 'ui:ai:auto:titles', 'ui:ai:auto:question', 'ui:ai:auto:wotw']) assert.ok(ids(i).includes(x), x);
+        for (const x of ['ui:ai:say', 'ui:ai:news', 'ui:ai:lore', 'ui:ai:set', 'ui:ai:pause:on']) assert.ok(ids(i).includes(x), x);
+        i = await click('ui:ai:set', priv(OWN));
+        for (const x of ['ui:ai:chk', 'ui:ai:cap', 'ui:ai:auto:card', 'ui:ai:auto:titles', 'ui:ai:auto:question', 'ui:ai:auto:wotw', 'ui:ai:auto:interviews', 'ui:ai:auto:dirt']) assert.ok(ids(i).includes(x), x);
         // other staff: no money, no cap button, but they can still pause
         i = await click('ui:ai:h', priv(ADM));
         assert.doesNotMatch(text(i), /\$/);
-        assert.ok(!ids(i).includes('ui:ai:cap'));
         assert.ok(ids(i).includes('ui:ai:pause:on'));
+        i = await click('ui:ai:set', priv(ADM));
+        assert.ok(!ids(i).includes('ui:ai:cap'));
         i = await click('ui:ai:cap', priv(ADM));
         assert.match(text(i), /Only the server owner/);
         i = await click('ui:aim:cap', priv({ ...ADM, fields: { cap: '99' } }));

@@ -87,6 +87,14 @@ async function tick(client) {
                     if (rowCount) await require('./aiDrafts').weeklyWotw(g, key);
                 }
             } catch (err) { console.error('Wrestler of the Week draft failed:', err.message); }
+            try {
+                // 3.23: The Dirtsheets draft for staff, daily from 7pm (server time zone)
+                const { date, hour } = localNow(g.tz);
+                if (hour >= 19 && g.ai_auto_dirt && g.ai_dirt_channel_id && g.ai_dirt_last !== date && require('./ai').configured()) {
+                    const { rowCount } = await pool.query(`UPDATE guilds SET ai_dirt_last = $1 WHERE guild_id = $2 AND ai_dirt_last IS DISTINCT FROM $1`, [date, g.guild_id]);
+                    if (rowCount) await require('./aiDrafts').dailyDirt(g, date);
+                }
+            } catch (err) { console.error('Dirtsheets draft failed:', err.message); }
             try { await runTitleWatch(client, g); } catch (err) { console.error('Title watch failed:', err.message); }
         }
     } catch (err) { console.error('Title checks failed:', err.message); }

@@ -58,7 +58,8 @@ Everything the AI writes is a **draft** that staff check first (✅ Post, 🔄 T
 - **🗞 Catch me up** (Home, everyone): a private summary of the last day, week or month. 5 a day per player; one summary is shared for 30 minutes.
 - **📜 League lore**: history every AI character knows (legends, famous teams, running jokes).
 - **💵 Budget**: a monthly cap ($15 by default). When it's used, the AI rests until the 1st; the rest of the bot keeps working.
-Settings: 🛠 Admin panel → 🤖 AI & Lil Jimmy. Drafts go to the staff channel (📺 Channels → Staff reminders & bot alerts).
+- **🎤 Jimmy Jefferson interviews and 🎟 contract signings** (staff send them; players answer within 30 minutes in the promo channel), **📱 social posts** with callouts (🙋 My Wrestlers → 📱 Post), **📰 The Dirtsheets** (daily 7pm draft, plant rumors), **📬 Lil Jimmy's mailbag** (Home → 📬 Ask Lil Jimmy).
+Settings: 🛠 Admin panel → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels. Drafts go to the staff channel (📺 Channels → Staff reminders & bot alerts).
 
 ## Setup (first time)
 
