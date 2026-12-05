@@ -60,7 +60,15 @@ async function ready(guildId) {
  * Asks Claude for text. Returns the text. Counts the cost.
  * @param {object} o { guildId, feature, system, prompt, maxTokens, userId }
  */
-async function write({ guildId, feature, system, prompt, maxTokens = 600, userId = null }) {
+async function write(o) {
+    // 4.2.1: an empty answer happens now and then; quietly ask once more before giving up
+    try { return await writeOnce(o); } catch (e) {
+        if (!(e instanceof UserError) || !e.empty) throw e;
+        return writeOnce(o);
+    }
+}
+
+async function writeOnce({ guildId, feature, system, prompt, maxTokens = 600, userId = null }) {
     await requireReady(guildId);
     const m = model();
     const body = { model: m, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] };
@@ -91,7 +99,12 @@ async function write({ guildId, feature, system, prompt, maxTokens = 600, userId
         `INSERT INTO ai_usage (guild_id, feature, user_discord_id, model, input_tokens, output_tokens, cost_usd) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [guildId, feature, userId, m, usage.input_tokens || 0, usage.output_tokens || 0, costOf(m, usage)]);
     const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-    if (!text) throw new UserError('The AI came back empty that time. Try again.');
+    if (!text) {
+        console.error(`AI came back empty (${feature}): stop_reason=${data.stop_reason}, blocks=${(data.content || []).map((b) => b.type).join(',') || 'none'}, out=${usage.output_tokens}`);
+        const e = new UserError('The AI came back empty that time. Try again.');
+        e.empty = true;
+        throw e;
+    }
     return text;
 }
 

@@ -393,6 +393,7 @@ async function handleDraft(interaction, a, id) {
     await interaction.deferUpdate();
     let d, notice = null;
     try {
+        await require('../utils/panelKit').working(interaction, async () => {
         if (a === 'p') { d = await drafts.postDraft(interaction.client, gid, id, interaction.user.id); notice = `✅ Posted in <#${d.posted_channel_id}>.`; }
         else if (a === 'r') { d = await drafts.retryDraft(gid, id, interaction.user.id); notice = '🔄 Here\'s a new version.'; }
         else if (a === 'v') { d = await drafts.retryDraft(gid, id, interaction.user.id, { switchVoice: true }); notice = '🔁 Rewritten in the other voice.'; }
@@ -401,6 +402,7 @@ async function handleDraft(interaction, a, id) {
         else if (a === 'del') { d = await drafts.takeDown(interaction.client, gid, id, interaction.user.id); }
         else if (a === 'o') { d = await drafts.toggleOfficial(gid, id); notice = d.official ? '⭐ This answer will be posted as **official**.' : 'Not official anymore.'; }
         else throw new UserError('That button is from an older version.');
+        });
     } catch (e) {
         if (!(e instanceof UserError)) throw e;
         d = await drafts.getDraft(gid, id);

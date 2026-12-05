@@ -92,7 +92,7 @@ async function readTool(guildId, name, a, ctx = {}) {
     if (name === 'browse_screens') return require('./aiScreens').browse(client, guildId, ctx.userId, ctx.channelId, a.steps);
     if (name === 'find_wrestlers') {
         const { rows } = await pool.query(
-            `SELECT c.name, c.division, c.status, u.username,
+            `SELECT c.name, c.division, c.status, u.discord_id,
                     (SELECT COUNT(*) FROM match_participants mp JOIN matches m ON m.id = mp.match_id WHERE mp.character_id = c.id AND m.result_type = 'decisive' AND mp.is_winner)::int AS w,
                     (SELECT COUNT(*) FROM match_participants mp JOIN matches m ON m.id = mp.match_id WHERE mp.character_id = c.id AND m.result_type = 'decisive' AND mp.is_winner = false)::int AS l,
                     u.is_placeholder
@@ -100,7 +100,7 @@ async function readTool(guildId, name, a, ctx = {}) {
              WHERE c.guild_id = $1 AND ($2::text IS NULL OR c.name ILIKE '%' || $2 || '%') AND ($3::text IS NULL OR c.division = $3)
                AND c.status IN ('approved'${a.include_retired ? ", 'retired'" : ''})
              ORDER BY c.division, c.name LIMIT 40`, [guildId, a.query || null, a.division || null]);
-        return rows.length ? rows.map((r) => `${r.name} · ${divName(r.division)} · ${r.is_placeholder ? 'unclaimed' : `@${r.username}`} · ${r.w}-${r.l}${r.status !== 'approved' ? ` · ${r.status}` : ''}`).join('\n') : 'No wrestlers match.';
+        return rows.length ? rows.map((r) => `${r.name} · ${divName(r.division)} · ${r.is_placeholder ? 'unclaimed' : `player <@${r.discord_id}>`} · ${r.w}-${r.l}${r.status !== 'approved' ? ` · ${r.status}` : ''}`).join('\n') : 'No wrestlers match.';
     }
     if (name === 'wrestler_details') {
         const c = await charByName(guildId, a.name);

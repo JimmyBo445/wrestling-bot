@@ -112,12 +112,31 @@ const problem = (err, rows = []) => ({ content: `⚠️ ${err.message}`, embeds:
  * or answers privately under a public message. A friendly error (UserError) is shown in the
  * panel with `backRows`, so the person isn't left with a dead end.
  */
+/**
+ * 4.2.1: runs slow work behind a "⏳ Working on it…" note. If `fn` takes longer than a moment (AI writing can take
+ * up to a minute), the panel is swapped for the note so it's clear something is happening and nobody double-clicks.
+ * The caller then edits in the real result.
+ */
+const WORKING_MS = 1500;
+async function working(interaction, fn, note = '⏳ Working on it… AI writing can take up to a minute. This will update by itself.') {
+    let done = false, shown = null;
+    const timer = setTimeout(() => {
+        if (done) return;
+        shown = interaction.editReply({ content: note, embeds: [], files: [], attachments: [], components: [], allowedMentions: NOPING }).catch(() => {});
+    }, WORKING_MS);
+    try { return await fn(); } finally {
+        done = true;
+        clearTimeout(timer);
+        if (shown) await shown;
+    }
+}
+
 async function open(interaction, build, { backRows = [] } = {}) {
     const inPlace = onPrivateMessage(interaction);
     if (inPlace) await interaction.deferUpdate();
     else await interaction.deferReply({ flags: EPHEMERAL });
     let payload;
-    try { payload = await build(); } catch (err) {
+    try { payload = await working(interaction, build); } catch (err) {
         if (!(err instanceof UserError)) throw err;
         payload = problem(err, backRows);
     }
@@ -131,4 +150,4 @@ function withNotice(payload, notice) {
     return { ...payload, content: [notice, payload.content].filter(Boolean).join('\n').slice(0, 1900) };
 }
 
-module.exports = { SEPARATE, EXTRA, NOPING, btn, row, rows5, clip, homeRow, onPrivateMessage, show, privately, command, capture, open, problem, withNotice, ButtonStyle };
+module.exports = { working, SEPARATE, EXTRA, NOPING, btn, row, rows5, clip, homeRow, onPrivateMessage, show, privately, command, capture, open, problem, withNotice, ButtonStyle };

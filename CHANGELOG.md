@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.2.1 — No more "did that button work?"
+- **⏳ Working on it…** Buttons that wait on the AI (📰 Write the Dirtsheets, 📺 FNLW Weekly, backstage segments, 🔄 retry, 🔁 other voice, and the rest) now swap the panel for a "working on it" note while the AI writes, which can take up to a minute. The result replaces it on its own. The buttons are hidden meanwhile, so nobody double-clicks.
+- **The AI came back empty:** this happened now and then. The bot now quietly tries once more before showing the error, and logs why.
+- **/liljimmy:** fixed the wrestler list lookup, which failed with a database error.
+
 ## 4.2.0 — /liljimmy can do anything the bot can
 Ask /liljimmy for anything. It figures out how, and every change still waits for your ✅.
 
