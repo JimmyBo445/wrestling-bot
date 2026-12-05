@@ -115,7 +115,7 @@ const q = async (sql, a) => (await f.pool.query(sql, a)).rows;
         assert.deepStrictEqual(ids(p).filter((x) => x.startsWith('chmp:')).map((x) => x.split(':')[1]), ['hist', 'def', 'lin', 'rec', 'cl', 'ch', 'rm']); // 2.21 added Records; 3.8 contenders, challenge, rematches
         i = await run('championship', 'panel', { title: WH }, ADM);
         p = lastPayload(i);
-        assert.deepStrictEqual(ids(p).map((x) => x.split(':')[1]), ['hist', 'def', 'lin', 'rec', 'cl', 'ch', 'rm', 'log', 'sc', 'cc', 'vac']);
+        assert.deepStrictEqual(ids(p).map((x) => x.split(':')[1]), ['hist', 'def', 'lin', 'rec', 'cl', 'ch', 'rm', 'log', 'sc', 'cc', 'vac', 'tt']); // 4.3: 🛠 Manage this belt (ui:tt:t)
         for (const act of ['hist', 'def', 'lin']) {
             const c = await click(`chmp:${act}:${WH}`, { admin: false, user: 'u9' });
             assert.ok(c.responses.length && !isErr(c), `${act}: ${text(c)}`);
@@ -211,7 +211,7 @@ const q = async (sql, a) => (await f.pool.query(sql, a)).rows;
         assert.match(text(c), /Only admins/);
     });
     await t('help knows /title (which holds the reign tools since 2.20); commands load', async () => {
-        const i = await run('help', null, {}, ADM);
+        const i = await run('help', null, { all: true }, ADM);
         assert.match(text(i), /\/title/); assert.match(text(i), /manage/);
         const names = require('../src/registerCommands').loadCommandData().map((c) => c.name);
         assert.ok(names.includes('title') && !names.includes('reign'));

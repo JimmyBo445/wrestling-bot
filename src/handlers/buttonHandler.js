@@ -1,4 +1,4 @@
-const { EmbedBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder } = require('discord.js');
 const { pool, withTransaction } = require('../db/pool');
 const { buildLeaderboardEmbed, buildRankingsEmbed } = require('../utils/leaderboardQueries');
 const { leaderboardComponents } = require('../modules/leaderboard');
@@ -28,9 +28,23 @@ async function claimRequest(client, id, guildId, status, actor) {
     return rows[0] || null;
 }
 
+const PLAYER_ASKED = ['character_submission', 'character_claim', 'character_switch', 'match_request', 'contender_challenge'];
+const ASKED_WHAT = { character_submission: 'new wrestler', character_claim: 'request for a wrestler', character_switch: 'switch', match_request: 'match request', contender_challenge: 'title challenge' };
+
 async function handlePending(interaction) {
     const [, action, idStr] = interaction.customId.split('_');
     const id = parseInt(idStr, 10);
+    // 4.3: ❌ Reject on something a player asked for → a short form for the reason (optional), sent to them by DM
+    if (action === 'deny' && !interaction.isModalSubmit?.()) {
+        const { rows } = await pool.query(`SELECT request_type, status FROM pending_requests WHERE id = $1 AND guild_id = $2`, [id, interaction.guildId]);
+        if (rows[0]?.status === 'pending' && PLAYER_ASKED.includes(rows[0].request_type)) {
+            const { ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js'); // eslint-disable-line
+            const t = new TextInputBuilder().setCustomId('reason').setLabel('Why? (optional, sent to the player)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300);
+            return interaction.showModal(new ModalBuilder().setCustomId(`pending_denyr_${id}`).setTitle('Reject this request').addComponents(new ActionRowBuilder().addComponents(t)));
+        }
+    }
+    let reason = null;
+    if (action === 'denyr') { try { reason = String(interaction.fields.getTextInputValue('reason') || '').trim() || null; } catch (_) { reason = null; } }
     const approve = action === 'approve';
     let line = '';
     // 3.18.4: answer Discord right away. Approving can take longer than Discord's 3-second limit
@@ -88,18 +102,22 @@ async function handlePending(interaction) {
     } else if (!approve && request.request_type === 'character_claim') {
         try { const u = await interaction.client.users.fetch(request.requested_by); await u.send('Your request to claim a wrestler was denied by staff.'); } catch (_) { /* DMs closed */ }
     }
-    const who = approve ? `Approved by <@${interaction.user.id}>` : `Denied by <@${interaction.user.id}>`;
+    // 4.3: tell the player by DM when it's rejected (with the reason), and when a match request / challenge is approved
+    if (!approve && PLAYER_ASKED.includes(request.request_type) && request.request_type !== 'character_claim' && request.request_type !== 'character_switch') {
+        try { const u = await interaction.client.users.fetch(request.requested_by); await u.send(`❌ Staff rejected your ${ASKED_WHAT[request.request_type]}${request.request_type === 'character_submission' && request.character_id ? ` (**${(await pool.query('SELECT name FROM characters WHERE id = $1', [request.character_id])).rows[0]?.name || '?'}**)` : ''}.${reason ? `\n**Why:** ${reason}` : ''}`); } catch (_) { /* DMs closed */ }
+    } else if (!approve && reason && ['character_claim', 'character_switch'].includes(request.request_type)) {
+        try { const u = await interaction.client.users.fetch(request.requested_by); await u.send(`**Why it was rejected:** ${reason}`); } catch (_) { /* DMs closed */ }
+    }
+    const who = approve ? `✅ Approved by <@${interaction.user.id}>` : `❌ Rejected by <@${interaction.user.id}>${reason ? `: ${reason}` : ''}`;
     const result = [who, line].filter(Boolean).join(' · ');
     await interaction.editReply({ embeds: [resolvedEmbed(interaction, approve, result)], components: [], allowedMentions: NO_MENTIONS });
 
     // let the requester know about decisions that otherwise they'd never see
-    if (['match_request', 'contender_challenge'].includes(request.request_type)) {
+    if (approve && ['match_request', 'contender_challenge'].includes(request.request_type)) {
         try {
-            await interaction.channel.send({
-                content: `<@${request.requested_by}> your ${request.request_type === 'match_request' ? 'match request' : 'contender challenge'} was **${approve ? 'approved' : 'denied'}**.${approve && request.request_type === 'match_request' ? ' An admin can put it on a card with `/card view` → 🧰 More tools → 📨 Add a match request.' : ''}`,
-                allowedMentions: { users: [request.requested_by] }
-            });
-        } catch (_) { /* no permission to post: fine */ }
+            const u = await interaction.client.users.fetch(request.requested_by);
+            await u.send(`✅ Staff approved your ${ASKED_WHAT[request.request_type]}.${request.request_type === 'match_request' ? ' It can now go on a card.' : ''}`);
+        } catch (_) { /* DMs closed */ }
     }
 }
 
@@ -196,7 +214,7 @@ async function handleButtonInteraction(interaction) {
                     }
                 }
                 await interaction.deferReply(preview ? { flags: EPHEMERAL } : {});
-                const messages = await cardPost.buildCardMessages(interaction.guild, interaction.guildId, a, { ping: !preview });
+                const messages = await cardPost.buildCardMessages(interaction.guild, interaction.guildId, a, { ping: !preview, reportButton: !preview });
                 if (!preview) require('../utils/aiDrafts').cardPosted(interaction.guildId, a); // 3.22
                 return await cardPost.replyWith(interaction, messages, { ephemeral: preview });
             }

@@ -33,7 +33,8 @@ async function buildPanel(guild, title, admin) {
             btn(`chmp:log:${title.id}`, '🎬 Log match', ButtonStyle.Primary),
             btn(`chmp:sc:${title.id}`, '🎯 Set contender', ButtonStyle.Secondary),
             btn(`chmp:cc:${title.id}`, '✖ Clear contender', ButtonStyle.Secondary),
-            btn(`chmp:vac:${title.id}`, '🚫 Vacate', ButtonStyle.Danger)));
+            btn(`chmp:vac:${title.id}`, '🚫 Vacate', ButtonStyle.Danger),
+            btn(`ui:tt:t:${title.id}`, '🛠 Manage this belt', ButtonStyle.Success))); // 4.3: history fixes, interim, unify…
     }
     return { content: `**${title.name}**`, files: [new AttachmentBuilder(buffer, { name: 'belt.png' })], components: rows, embeds: [], allowedMentions: NO_MENTIONS };
 }

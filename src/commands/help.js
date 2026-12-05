@@ -53,9 +53,10 @@ const isAdminSub = (d) => ADMIN_TAG.test(String(d || ''));
 
 const data = new SlashCommandBuilder()
     .setName('help')
-    .setDescription('See every command and what it does')
+    .setDescription('❓ How do I…? Short answers with a menu to go there (all:True lists every command)')
     .setDMPermission(false)
-    .addStringOption((o) => o.setName('command').setDescription('Show the details for one command, e.g. match').setRequired(false).setAutocomplete(true));
+    .addStringOption((o) => o.setName('command').setDescription('Show the details for one command, e.g. match').setRequired(false).setAutocomplete(true))
+    .addBooleanOption((o) => o.setName('all').setDescription('List every command instead of the How do I guide').setRequired(false));
 
 /** What this person can see: commands for admins are hidden from everyone else. */
 function visibleCommands(interaction) {
@@ -105,6 +106,11 @@ module.exports = {
             return respond(interaction, { embeds: [embed], flags: EPHEMERAL });
         }
 
+        // 4.3: plain /help = the "How do I…" guide (commands are still explained with /help command:<name>)
+        if (!interaction.options.getBoolean?.('all')) {
+            const p = require('../modules/menus').helpPayload(interaction);
+            return respond(interaction, { ...p, content: '💡 _Want the list of every command? `/help all:True`_', flags: EPHEMERAL });
+        }
         const subList = (subs) => {
             let out = '';
             for (const s of subs) {

@@ -48,15 +48,16 @@ const staffPosts = (b) => sent.slice(b).filter((m) => m.channelId === 'staffch')
     let r1;
     await t('buttons: pick match → who won → optional form → posted in the staff room', async () => {
         let i = await click('ui:rp:h', priv(P('u1')));
-        assert.match(allText(i), /1 of your card match still needs a result/);
+        assert.match(allText(i), /Report your match[\s\S]*Ace vs Bolt/);
         i = await click('ui:rp:m', priv({ ...P('u1'), values: [`${draft}:1`] }));
         assert.ok(ids(i).includes(`ui:rp:w:${draft}:1:1`) && ids(i).includes(`ui:rp:w:${draft}:1:d`));
         i = await click(`ui:rp:w:${draft}:1:1`, priv(P('u1')));
-        assert.deepStrictEqual(modalOf(i).inputs, ['finish', 'score', 'notes']);
-        assert.ok(modalOf(i).json.components.every((r) => !r.components[0].required), 'all optional');
+        assert.deepStrictEqual(modalOf(i).inputs, ['finish', 'proof', 'notes']); // 4.3: how they won (menu), screenshot (upload), note
+        assert.ok(modalOf(i).json.components.every((r) => r.component.required === false), 'all optional');
+        assert.ok(modalOf(i).json.components.every((r) => /optional/i.test(r.label)), 'and they say so');
         const b = sent.length;
-        i = await click(`ui:rpm:${draft}:1:1`, priv({ ...P('u1'), fields: { finish: 'pin', score: '', notes: 'great match' } }));
-        assert.match(allText(i), /Sent! \*\*Ace won\*\*/);
+        i = await click(`ui:rpm:${draft}:1:1`, priv({ ...P('u1'), fields: { finish: ['pinfall'], notes: 'great match' } }));
+        assert.match(allText(i), /Sent!\*\* \*\*Ace won\*\*/);
         const post = staffPosts(b)[0];
         assert.ok(post, 'staff room post');
         const d = JSON.stringify(post.payload.embeds[0].toJSON());
@@ -74,29 +75,53 @@ const staffPosts = (b) => sent.slice(b).filter((m) => m.channelId === 'staffch')
         assert.match(allText(i), /only report matches your own wrestlers are in/);
     });
 
-    await t('/match report: autocomplete shows only my matches and their outcomes; screenshot attached', async () => {
+    await t('the first report counts: the other player sees it and can send staff a note', async () => {
         let c = await auto('match', 'report', 'match', '', {}, P('u2'));
         assert.strictEqual(c.length, 1);
         c = await auto('match', 'report', 'winner', '', { match: `${draft}:1` }, P('u2'));
         assert.deepStrictEqual(c.map((x) => x.value), ['1', '2', 'd', 'n']);
         c = await auto('match', 'report', 'match', '', {}, P('u9'));
         assert.strictEqual(c.length, 0);
+        let i = await run('match', 'report', { match: `${draft}:1`, winner: '2', finish: 'dq' }, P('u2'));
+        assert.match(allText(i), /already reported this match/);
+        i = await click('ui:rp:m', priv({ ...P('u2'), values: [`${draft}:1`] }));
+        assert.match(allText(i), /Already reported[\s\S]*Ace won/);
+        assert.ok(ids(i).includes(`ui:rp:n:${r1.id}`));
+        i = await click(`ui:rp:n:${r1.id}`, priv(P('u2')));
+        assert.strictEqual(modalOf(i).id, `ui:rpm:n:${r1.id}`);
+        i = await click(`ui:rpm:n:${r1.id}`, priv({ ...P('u2'), fields: { note: 'I won by DQ actually' } }));
+        assert.match(allText(i), /note was added/);
+        const r = (await q(`select other_note, other_note_by from match_reports where id=$1`, [r1.id]))[0];
+        assert.deepStrictEqual(r, { other_note: 'I won by DQ actually', other_note_by: 'u2' });
+        i = await click(`ui:rp:n:${r1.id}`, priv(P('u3')));
+        assert.match(allText(i), /Only the wrestlers in that match/);
+        assert.strictEqual((await q(`select count(*)::int n from match_reports`))[0].n, 1, 'still one report');
+    });
+
+    await t('/match report with a screenshot (replaces your own report); a non-picture is refused', async () => {
         const b = sent.length;
-        const i = await run('match', 'report', { match: `${draft}:1`, winner: '2', finish: 'dq', screenshot: { url: 'https://cdn.example/x.png', name: 'x.png', contentType: 'image/png' } }, P('u2'));
-        assert.match(allText(i), /Sent! \*\*Bolt won\*\*/);
-        assert.match(allText(i), /Someone else in this match reported a different result/);
-        const post = staffPosts(b)[0];
+        const i = await run('match', 'report', { match: `${draft}:1`, winner: '1', finish: 'pinfall', screenshot: { url: 'https://cdn.example/x.png', name: 'x.png', contentType: 'image/png' } }, P('u1'));
+        assert.match(allText(i), /Sent!\*\* \*\*Ace won\*\*/);
+        assert.match(allText(i), /Screenshot included/);
+        const post = staffPosts(b).find((x) => x.payload.embeds);
         const d = JSON.stringify(post.payload.embeds[0].toJSON());
-        assert.match(d, /Different reports for this match/);
         assert.match(d, /x\.png/, 'screenshot shown to staff');
-        const bad = await run('match', 'report', { match: `${draft}:1`, winner: '1', screenshot: { url: 'https://x/y.pdf', name: 'y.pdf', contentType: 'application/pdf' } }, P('u2'));
+        assert.match(d, /Note from <@u2>/, 'the other player\'s note is shown to staff');
+        const bad = await run('match', 'report', { match: `${draft}:1`, winner: '1', screenshot: { url: 'https://x/y.pdf', name: 'y.pdf', contentType: 'application/pdf' } }, P('u1'));
         assert.match(allText(bad), /has to be a picture/);
+        // and from the button form: a screenshot uploaded right in the form
+        const b2 = sent.length;
+        const j = await click(`ui:rpm:${draft}:1:1`, priv({ ...P('u1'), fields: { finish: ['pinfall'], proof: { url: 'https://cdn.example/z.png', name: 'z.png', contentType: 'image/png' } } }));
+        assert.match(allText(j), /Screenshot included/);
+        assert.match(JSON.stringify(staffPosts(b2).find((x) => x.payload.embeds).payload.embeds[0].toJSON()), /z\.png/);
+        const no = await click(`ui:rpm:${draft}:1:1`, priv({ ...P('u1'), fields: { proof: { url: 'https://x/a.pdf', name: 'a.pdf', contentType: 'application/pdf' } } }));
+        assert.match(allText(no), /has to be a picture/);
     });
 
     await t('reporting again replaces your own report (no duplicates)', async () => {
-        await click(`ui:rpm:${draft}:1:1`, priv({ ...P('u1'), fields: { finish: 'submission' } }));
+        await click(`ui:rpm:${draft}:1:1`, priv({ ...P('u1'), fields: { finish: ['submission'] } }));
         const rows = await q(`select reporter, finish from match_reports where status='pending' order by id`);
-        assert.deepStrictEqual(rows.map((r) => r.reporter), ['u1', 'u2']);
+        assert.deepStrictEqual(rows.map((r) => r.reporter), ['u1']);
         assert.strictEqual(rows[0].finish, 'submission');
     });
 
@@ -111,9 +136,8 @@ const staffPosts = (b) => sent.slice(b).filter((m) => m.channelId === 'staffch')
         assert.ok(sent.slice(b).some((x) => x.channelId === 'resch'), 'result picture posted in the results channel');
         assert.ok((await q(`select match_id from card_draft_matches where position=1 and draft_id=$1`, [draft]))[0].match_id, 'card slot is linked');
         const st = await q(`select reporter, status from match_reports order by id`);
-        assert.deepStrictEqual(st.map((r) => r.status), ['approved', 'closed']);
+        assert.deepStrictEqual(st.map((r) => r.status), ['approved']);
         assert.ok(dms.some((d) => d.id === 'u1' && /approved/.test(d.content)));
-        assert.ok(dms.some((d) => d.id === 'u2' && /another player's report/.test(d.content)));
         i = await click(`ui:rr:ok:${r1.id}`, { ...ADM, message: { id: 'staffpost', embeds: [], components: [] } });
         assert.match(allText(i), /already/);
         assert.strictEqual((await q(`select count(*)::int n from matches`))[0].n, 1, 'never recorded twice');
@@ -156,7 +180,7 @@ const staffPosts = (b) => sent.slice(b).filter((m) => m.channelId === 'staffch')
     await t('Staff Tools shows the count and a list to open reports', async () => {
         const d2 = (await q(`select id from card_drafts where brand='raw'`))[0].id;
         await click(`ui:rpm:${d2}:1:2`, priv({ ...P('u4'), fields: {} }));
-        let i = await click('ui:h:staff', priv(ADM));
+        let i = await click('ui:h:wait', priv(ADM)); // 4.3: 🛠 Staff → 📥 Waiting on you
         assert.match(JSON.stringify(i.responses.at(-1).p.components.map((r) => r.toJSON())), /Reported \(1\)/);
         i = await click('ui:rr:list', priv(ADM));
         assert.match(allText(i), /Reported results \(1\)/);

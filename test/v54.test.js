@@ -101,7 +101,7 @@ const owner = async (id) => (await q(`select u.discord_id, u.is_placeholder from
     await t('deny sends a DM and changes nothing; roster channels and menu have the button', async () => {
         const r = (await q(`select id from pending_requests where requested_by='u2' and request_type='character_switch'`))[0];
         const before = dms.length;
-        await click(`pending_deny_${r.id}`, ADM);
+        await click(`pending_denyr_${r.id}`, { ...ADM, fields: { reason: '' } }); // 4.3: Reject goes through the (optional) reason form
         assert.ok(dms.slice(before).some((d) => d.id === 'u2' && /denied your switch/.test(d.content)));
         const mp = require('../src/utils/menuPost').payload('FNLW').components.flatMap((x) => x.toJSON().components.map((c) => c.custom_id));
         assert.ok(mp.includes('ui:sw:h:mw:mp'));

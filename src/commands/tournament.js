@@ -14,7 +14,7 @@ const DIVS = Object.entries(DIVISION_THEME).map(([value, t]) => ({ name: t.label
 
 const data = new SlashCommandBuilder()
     .setName('tournament')
-    .setDescription('Single-elimination tournaments with a bracket picture')
+    .setDescription('🏟 Tournaments: brackets and who\'s still in')
     .setDMPermission(false)
     .addSubcommand((s) => s.setName('create').setDescription('[Admin] Create a tournament (4 to 16 wrestlers; 6 to 24 with a triple-threat first round)')
         .addStringOption((o) => o.setName('name').setDescription('e.g. King of the Ring').setRequired(true).setMaxLength(50))

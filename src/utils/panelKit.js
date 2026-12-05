@@ -38,7 +38,7 @@ function privately(interaction, sub, values = {}) {
         getSubcommand: () => sub, getSubcommandGroup: () => null,
         getString: (n) => (get(n) === null ? null : String(get(n))), getInteger: (n) => (get(n) === null ? null : Number(get(n))),
         getBoolean: (n) => (get(n) === null ? null : Boolean(get(n))), getUser: (n) => get(n), getChannel: (n) => get(n), getRole: (n) => get(n),
-        getAttachment: () => null, getFocused: () => ''
+        getAttachment: (n) => get(n), getFocused: () => '' // 4.3: a file uploaded in a form can be passed on
     };
     const priv = (p = {}) => ({ ...p, flags: (Number(p.flags) || 0) | EPHEMERAL });
     return new Proxy(interaction, {

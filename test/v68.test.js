@@ -1,7 +1,7 @@
 // 4.1.0: tidier screens. Home in 3 grouped rows, one staff hub, grouped AI screen, grouped wrestler buttons.
 const assert = require('assert');
 const f = require('./fixtures');
-const { click, text, ids, lastPayload } = require('./mock');
+const { click, run, text, ids, lastPayload } = require('./mock');
 
 let passed = 0, failed = 0;
 async function t(name, fn) {
@@ -20,32 +20,34 @@ const rowsOf = (i) => lastPayload(i).components.map((r) => (r.toJSON ? r.toJSON(
     await f.pool.query(`insert into teams (guild_id, name, division, created_by) values ('g1','Duo','mens','x')`);
     await f.pool.query(`insert into team_members (team_id, character_id) select id, $1 from teams`, [W0]);
 
-    await t('Home: shows / you / the league rows; staff get one 🛠 Staff button', async () => {
+    await t('4.3 Home: the Big 4 buttons, then a More dropdown; staff get one 🛠 Staff button', async () => {
         let i = await click('ui:h:home', priv({ admin: false, user: 'p0' }));
         const r = rowsOf(i);
-        assert.deepStrictEqual(r[0], ['ui:h:champs', 'ui:h:show', 'ui:h:results', 'ui:cu:h', 'ui:h:tourn']);
-        assert.deepStrictEqual(r[1], ['ui:h:mine', 'ui:mb:o', 'ui:h:contract', 'ui:h:legacy', 'ui:h:help']);
-        assert.deepStrictEqual(r[2], ['ui:h:roster', 'ui:h:stand', 'ui:h:stats', 'ui:h:teams', 'ui:h:feuds']);
-        assert.strictEqual(r.length, 3);
-        assert.match(text(i), /🗓 \*\*Shows\*\*[\s\S]*🙋 \*\*You\*\*[\s\S]*🏟 \*\*The league\*\*/);
+        assert.deepStrictEqual(r[0], ['ui:h:champs', 'ui:h:show', 'ui:h:results', 'ui:h:mine']);
+        assert.deepStrictEqual(r[1], ['ui:go:home']);
+        assert.strictEqual(r.length, 2);
+        const more = JSON.stringify(lastPayload(i).components[1].toJSON());
+        for (const v of ['ui:h:stats', 'ui:h:roster', 'ui:h:stand', 'ui:h:teams', 'ui:h:feuds', 'ui:h:tourn', 'ui:h:contract', 'ui:h:legacy', 'ui:cu:h', 'ui:mb:o', 'ui:h:help']) assert.ok(more.includes(`"${v}"`), v);
+        assert.match(more, /"emoji"/, 'each option has an icon');
+        assert.match(more, /"description"/, 'and a one-line description');
+        assert.match(text(i), /💡/);
         i = await click('ui:h:home', priv(ADM));
-        assert.deepStrictEqual(rowsOf(i)[3], ['ui:h:staff']);
+        assert.deepStrictEqual(rowsOf(i)[2], ['ui:h:staff']);
     });
 
-    await t('one staff hub: 🛠 Staff and the old Admin panel button show the same screen', async () => {
+    await t('4.3 one staff hub: 🛠 Staff, /staff and the old Admin panel button show the same screen', async () => {
         const a = await click('ui:h:staff', priv(ADM));
         const b = await click('ui:ad:h', priv(ADM));
+        const c = await run('staff', null, {}, ADM);
         assert.deepStrictEqual(rowsOf(a), rowsOf(b));
-        const r = rowsOf(a);
-        assert.deepStrictEqual(r[0], ['ui:h:pending', 'ui:rr:list', 'ui:uf:h', 'ui:bk:h', 'ui:h:watch']);
-        assert.deepStrictEqual(r[1], ['ui:h:card:raw', 'ui:h:card:smackdown', 'ui:h:card:luchaderpy', 'ui:ai:h', 'ui:ad:nl']);
-        assert.ok(r[2].includes('ui:ch:h') && r[2].includes('ui:ad:st'));
-        assert.ok(r[3].includes('ui:ad:au') && r[3].includes('ui:ad:dt'));
-        assert.ok(r[4].includes('ui:h:home'));
-        const all = r.flat();
-        assert.strictEqual(new Set(all).size, all.length, 'no duplicates');
+        assert.deepStrictEqual(rowsOf(a), rowsOf(c));
+        assert.deepStrictEqual(rowsOf(a), [['ui:h:wait', 'ui:h:cards', 'ui:h:titles', 'ui:h:teams'], ['ui:go:staff'], ['ui:h:home']]);
+        const more = JSON.stringify(lastPayload(a).components[1].toJSON());
+        for (const v of ['ui:ai:h', 'ui:ad:nl', 'ui:bk:h', 'ui:ch:h', 'ui:ad:st', 'ui:ad:au', 'ui:us:7', 'ui:ad:dt', 'ui:mp:h']) assert.ok(more.includes(`"${v}"`), v);
         const p = await click('ui:ad:h', priv({ admin: false, user: 'p1' }));
         assert.match(text(p), /admin|staff|permission/i);
+        const s = await run('staff', null, {}, { admin: false, user: 'p1' });
+        assert.match(text(s), /admin|staff|permission/i);
     });
 
     await t('AI screen: post / talent / gossip rows, then settings', async () => {

@@ -94,8 +94,11 @@ function fillModal(m) {
     const j = toJ(m);
     const fields = {};
     for (const row of j.components) {
-        const c = row.components[0];
+        const c = row.component || row.components?.[0]; // 4.3: labelled fields (type 18) hold one .component
+        if (!c?.custom_id) continue;
         const id = c.custom_id;
+        if (c.type === 3) { fields[id] = c.options?.length ? [c.options[0].value] : []; continue; } // a menu in a form
+        if (c.type === 19) continue; // a file upload (always optional here)
         if (c.value !== undefined && c.value !== '') { fields[id] = c.value; continue; }
         if (/date|won|day/.test(id)) fields[id] = '2026-11-01';
         else if (/lost/.test(id)) fields[id] = '';

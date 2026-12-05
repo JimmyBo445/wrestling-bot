@@ -10,7 +10,7 @@ const GO = [['📈 Standings', 'stand'], ['📊 Stats', 'stats'], ['🎖 Legacy'
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('fnlw')
-        .setDescription('Home menu: champions, shows, standings, stats, legacy, teams, feuds and more')
+        .setDescription('🏠 The FNLW menu: champions, this week\'s card, results, your wrestlers and everything else')
         .setDMPermission(false)
         .addStringOption((o) => o.setName('go').setDescription('Jump straight to one section').setRequired(false)
             .addChoices(...GO.map(([name, value]) => ({ name, value })))),

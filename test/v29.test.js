@@ -221,9 +221,9 @@ const log = (a, b, extra = {}) => run('match', 'log-singles', { participant1: C[
         } finally { global.Date = RealDate; }
     });
     await t('help lists contract for everyone and report for admins only', async () => {
-        const a = await run('help', null, {}, ADM);
+        const a = await run('help', null, { all: true }, ADM);
         assert.match(text(a), /`report`/); assert.match(text(a), /\/contract:/);
-        const p = await run('help', null, {}, P('u1'));
+        const p = await run('help', null, { all: true }, P('u1'));
         assert.match(text(p), /\/contract:/); assert.ok(!/\/admin/.test(text(p)), text(p)); // (players do see /match `report` since 3.7)
     });
 

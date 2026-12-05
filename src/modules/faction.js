@@ -125,7 +125,7 @@ module.exports = {
             const faction = await requireFaction(guildId, interaction.options.getString('faction'), { active: false });
             await interaction.deferReply();
             const buffer = await renderFactionCard(await buildFactionData(interaction.guild, faction));
-            return interaction.editReply({ files: [new AttachmentBuilder(buffer, { name: 'faction.png' })] });
+            return interaction.editReply({ content: faction.storyline ? `📖 **How they got together:** ${faction.storyline}` : undefined, files: [new AttachmentBuilder(buffer, { name: 'faction.png' })], allowedMentions: { parse: [] } });
         }
     }
 };

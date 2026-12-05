@@ -5,7 +5,7 @@
 //   ui:us:*   📈 Bot usage (staff, in /admin panel)
 const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const { pool } = require('../db/pool');
-const { requireAdmin, DIVISION_LABELS } = require('../utils/discordHelpers');
+const { requireAdmin, respond, EPHEMERAL, DIVISION_LABELS } = require('../utils/discordHelpers');
 const { UserError } = require('../utils/errors');
 const { btn, row, clip, homeRow, show, open, capture, withNotice, ButtonStyle } = require('../utils/panelKit');
 
@@ -131,35 +131,43 @@ const MAKE_DIVISIONS = ['custom', 'custom_womens']; // 3.12: Men's and Women's c
 
 function makeStart(interaction) {
     return show(interaction, {
-        content: '🆕 **Make a custom wrestler.** Which division? Next you fill in a short form (name, plus optional finisher, alignment, bio and picture link). Staff approve it.\n_Want a Men\'s or Women\'s character instead? Press 🙋 Request a character._\n_To upload a picture file instead of a link, use `/character submit`._',
+        content: '🆕 **Make a custom wrestler.** Which division?\n💡 _Next is a short form. Only the **name** is required: finisher, face/heel, bio and a picture are optional, and you can add them later. Staff approve it and you get a DM._\n_Want a Men\'s or Women\'s wrestler instead? Press 🙋 Request a character._',
         embeds: [],
         components: withHome([row(...MAKE_DIVISIONS.map((d) => btn(`ui:mk:d:${d}`, DIVISION_LABELS[d], P)), btn('ui:rq:h:mw', '🙋 Request a character'))])
     });
 }
 function makeForm(division) {
-    const input = (id, label, opts = {}) => {
-        const t = new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(opts.long ? TextInputStyle.Paragraph : TextInputStyle.Short).setRequired(Boolean(opts.required)).setMaxLength(opts.max || 100);
+    // 4.3: labelled fields that say "optional", a face/heel menu, and the picture uploads right in the form
+    const { LabelBuilder, FileUploadBuilder } = require('discord.js');
+    const text = (id, opts = {}) => {
+        const t = new TextInputBuilder().setCustomId(id).setStyle(opts.long ? TextInputStyle.Paragraph : TextInputStyle.Short).setRequired(Boolean(opts.required)).setMaxLength(opts.max || 100);
         if (opts.placeholder) t.setPlaceholder(opts.placeholder);
-        return new ActionRowBuilder().addComponents(t);
+        return t;
     };
-    return new ModalBuilder().setCustomId(`ui:mkm:${division}`).setTitle(clip(`New ${DIVISION_LABELS[division]} wrestler`, 45)).addComponents(
-        input('name', 'Wrestler name', { required: true, max: 40 }),
-        input('finisher', 'Finisher (optional)', { max: 40 }),
-        input('alignment', 'Face, heel or neutral (optional)', { max: 10, placeholder: 'face / heel / neutral' }),
-        input('bio', 'One-line bio (optional)', { max: 120 }),
-        input('image_url', 'Picture link (optional)', { max: 400, placeholder: 'https://…' }));
+    const label = (l, d) => { const x = new LabelBuilder().setLabel(l); if (d) x.setDescription(d); return x; };
+    const align = new StringSelectMenuBuilder().setCustomId('alignment').setPlaceholder('Face, heel or neutral').setRequired(false).setMinValues(0).setMaxValues(1)
+        .addOptions({ label: 'Face (good guy)', value: 'face', emoji: '😇' }, { label: 'Heel (bad guy)', value: 'heel', emoji: '😈' }, { label: 'Neutral', value: 'neutral', emoji: '😐' });
+    return new ModalBuilder().setCustomId(`ui:mkm:${division}`).setTitle(clip(`New ${DIVISION_LABELS[division]} wrestler`, 45)).addLabelComponents(
+        label('Wrestler name').setTextInputComponent(text('name', { required: true, max: 40 })),
+        label('Finisher (optional)').setTextInputComponent(text('finisher', { max: 40 })),
+        label('Face or heel? (optional)').setStringSelectMenuComponent(align),
+        label('Short bio or gimmick (optional)').setTextInputComponent(text('bio', { max: 120, long: true })),
+        label('Picture (optional)', 'Upload character art. You can add it later too.').setFileUploadComponent(new FileUploadBuilder().setCustomId('picture').setRequired(false).setMaxValues(1)));
 }
 async function makeSubmit(interaction, division) {
     const f = (k) => { try { return String(interaction.fields.getTextInputValue(k) || '').trim(); } catch (_) { return ''; } };
     if (!MAKE_DIVISIONS.includes(division)) throw new UserError('Men\'s and Women\'s characters can\'t be made, only requested. Press 🙋 Request a character.');
-    const alignment = f('alignment').toLowerCase() || null;
+    let alignment = null;
+    try { alignment = interaction.fields.getStringSelectValues('alignment')?.[0] || null; } catch (_) { alignment = f('alignment').toLowerCase() || null; } // the old form typed it
+    let picture = null;
+    try { const files = interaction.fields.getUploadedFiles('picture'); picture = files ? [...files.values()][0] || null : null; } catch (_) { picture = null; }
     const back = [row(btn('ui:mk:h', '🆕 Make another'), btn('ui:mr:h', '📨 My requests'))];
     if (alignment && !['face', 'heel', 'neutral'].includes(alignment)) {
         return show(interaction, { content: '⚠️ Alignment must be face, heel or neutral (or left empty). Nothing was sent, so try again.', embeds: [], components: withHome(back) });
     }
     let content;
     try {
-        const out = await capture(interaction, 'character', 'submit', { name: f('name'), division, finisher: f('finisher') || null, alignment, bio: f('bio') || null, image_url: f('image_url') || null });
+        const out = await capture(interaction, 'character', 'submit', { name: f('name'), division, finisher: f('finisher') || null, alignment, bio: f('bio') || null, image_url: f('image_url') || null, picture });
         content = out.content || `**${f('name')}** was sent to staff.`;
     } catch (e) { if (!(e instanceof UserError)) throw e; content = `⚠️ ${e.message}`; }
     return show(interaction, { content: `${content}\nYou can follow it in 📨 My requests.`, embeds: [], components: withHome(back) });
@@ -458,7 +466,25 @@ async function menuPanel(interaction, notice = null) {
     });
 }
 
+/** 🗳 Sign up for a show: opens the open signup (or lists them, or says none are open). */
+async function signupFinder(interaction) {
+    const { rows } = await pool.query(`SELECT id, title, channel_id FROM signups WHERE guild_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 5`, [interaction.guildId]);
+    if (rows.length === 1) {
+        Object.defineProperty(interaction, 'customId', { value: `signup:join:${rows[0].id}`, configurable: true, writable: true });
+        return require('../handlers/buttonHandler').handleButtonInteraction(interaction);
+    }
+    if (!rows.length) {
+        return respond(interaction, { content: '🗳 **No show signups are open right now.** Staff post them when the next show is being booked, and you\'ll see a ✋ **Sign up** button on that post.\nMake sure your wrestler is approved first (📨 **My requests**).', flags: EPHEMERAL });
+    }
+    return respond(interaction, {
+        content: '🗳 **Which show?** Pick one to sign up for.',
+        components: [row(...rows.map((r) => btn(`signup:join:${r.id}`, clip(`✋ ${r.title}`, 80), P)))],
+        flags: EPHEMERAL
+    });
+}
+
 async function handleMenu(interaction, a) {
+    if (a === 'su') return signupFinder(interaction); // 4.3: step 3 on the Start here post (anyone)
     requireAdmin(interaction, 'set up the menu post');
     const MP = require('../utils/menuPost');
     if (a === 'h') return menuPanel(interaction);

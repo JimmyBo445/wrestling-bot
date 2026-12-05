@@ -302,9 +302,115 @@ async function groupList(interaction, t = 't', notice = null) {
         const { rows } = await pool.query(`SELECT id, name, division FROM ${g.table} WHERE guild_id = $1 AND status = 'active' ORDER BY lower(name) LIMIT 25`, [interaction.guildId]);
         const components = [row(tab('ui:tf:l:t', '👥 Tag Teams', t === 't'), tab('ui:tf:l:f', '🛡 Factions', t === 'f'))];
         if (rows.length) components.push(select(`ui:tf:o:${t}`, `Open a ${g.one}`, rows.map((r) => ({ label: clip(r.name, 100), value: String(r.id), description: DIVISION_LABELS[r.division] }))));
-        if (isAdmin(interaction)) p.content = [p.content, `_New ${g.one}s: \`/team create kind:${g.one === "team" ? "Tag team" : "Faction"}\`_`].filter(Boolean).join('\n');
+        if (isAdmin(interaction)) components.push(row(btn('ui:tf:new:t', '➕ New tag team', G), btn('ui:tf:new:f', '➕ New faction', G))); // 4.3
+        p.content = [`💡 _${isAdmin(interaction) ? `Pick a ${g.one} to see its card. Staff: ➕ make a new one, or open one to change it._` : `Pick a ${g.one} to see its card and who's in it._`}`, p.content].filter(Boolean).join('\n');
         return withNotice({ ...p, components: withHome(components) }, notice);
     });
+}
+
+/** Wrestler names typed one per line → approved wrestlers (exact name first, then a unique partial match). */
+async function wrestlersByName(guildId, text) {
+    const names = String(text || '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+    const out = [];
+    const problems = [];
+    for (const n of names) {
+        const { rows } = await pool.query(
+            `SELECT id, name, division FROM characters WHERE guild_id = $1 AND status = 'approved' AND (lower(name) = lower($2) OR name ILIKE $3)
+             ORDER BY (lower(name) = lower($2)) DESC, name LIMIT 6`, [guildId, n, `%${n.replace(/[\\%_]/g, (m) => `\\${m}`)}%`]);
+        const exact = rows.filter((r) => r.name.toLowerCase() === n.toLowerCase());
+        const pick = exact.length === 1 ? exact[0] : rows.length === 1 ? rows[0] : null;
+        if (pick) out.push(pick);
+        else problems.push(rows.length ? `"${n}" could be ${rows.map((r) => r.name).join(', ')}` : `no wrestler called "${n}"`);
+    }
+    return { wrestlers: out, problems };
+}
+
+/** ➕ New tag team / faction form sent back. */
+async function newGroup(interaction, t) {
+    requireAdmin(interaction, 'make teams and factions');
+    const tag = t === 't';
+    const name = field(interaction, 'name');
+    const { wrestlers, problems } = await wrestlersByName(interaction.guildId, field(interaction, 'members'));
+    if (problems.length) return groupList(interaction, t, `⚠️ Nothing was made: ${problems.join('; ')}. Use each wrestler's exact name.`);
+    let notice;
+    try {
+        const vals = { name };
+        wrestlers.forEach((w, i) => { vals[`member${i + 1}`] = String(w.id); });
+        if (tag) {
+            if (wrestlers.length < 2 || wrestlers.length > 4) throw new UserError('A tag team needs 2 to 4 wrestlers. For a bigger group, make a faction.');
+            notice = (await capture(interaction, 'tagteam', 'create', vals)).content || `✅ **${name}** is a tag team now.`;
+        } else {
+            if (wrestlers.length < 3 || wrestlers.length > 8) throw new UserError('A faction needs 3 to 8 wrestlers. For 2, make a tag team.');
+            for (let n = wrestlers.length + 1; n <= 8; n++) vals[`member${n}`] = null;
+            notice = (await capture(interaction, 'faction', 'create', { ...vals, division: wrestlers[0].division })).content || `✅ **${name}** is a faction now.`;
+        }
+        const story = field(interaction, 'storyline');
+        if (story) await require('../commands/team').setStoryline(interaction.guildId, tag ? 'tag' : 'faction', name, story);
+        if (!/^⚠️/.test(notice)) notice = `✅ Made **${name}**: ${wrestlers.map((w) => w.name).join(', ')}.${story ? ' 📖 Storyline saved.' : ''}`;
+    } catch (e) { if (!(e instanceof UserError)) throw e; notice = `⚠️ ${e.message}`; }
+    return groupList(interaction, t, notice);
+}
+
+/** ➖ Remove member: if the team holds a tag title, staff choose: vacate, or keep the belts with a replacement. */
+async function removeMember(interaction, t, id, charId) {
+    requireAdmin(interaction, 'change teams and factions');
+    if (t === 't') {
+        const { rows: held } = await pool.query(
+            `SELECT ti.name FROM title_reigns tr JOIN titles ti ON ti.id = tr.title_id WHERE tr.team_id = $1 AND tr.lost_date IS NULL`, [id]);
+        if (held.length) {
+            const { rows: c } = await pool.query(`SELECT name FROM characters WHERE id = $1`, [charId]);
+            return show(interaction, {
+                content: `🏆 **This team holds the ${held.map((h) => h.name).join(' and the ')}.** What happens to ${held.length > 1 ? 'the belts' : 'the belt'} when **${c[0]?.name || 'they'}** leave${c[0] ? 's' : ''}?`,
+                embeds: [],
+                components: withHome([row(btn(`ui:tf:rk:t:${id}:${charId}`, '🔁 Keep the belts: pick a replacement', G), btn(`ui:tf:rv:t:${id}:${charId}`, '🚫 Vacate the belts', D), btn(`ui:tf:v:t:${id}`, 'Cancel'))])
+            });
+        }
+    }
+    return groupAction(interaction, t, id, () => capture(interaction, GROUP[t].cmd, 'remove-member', { [GROUP[t].opt]: id, character: charId }));
+}
+
+/** Pick who takes the leaving member's place (same division, not already on the team). */
+async function replacePick(interaction, teamId, outId) {
+    requireAdmin(interaction, 'change teams');
+    const { rows: tm } = await pool.query(`SELECT division, name FROM teams WHERE id = $1 AND guild_id = $2`, [teamId, interaction.guildId]);
+    if (!tm[0]) throw new UserError('That team doesn\'t exist anymore.');
+    const { rows } = await pool.query(
+        `SELECT c.id, c.name FROM characters c JOIN users u ON u.id = c.owner_id
+         WHERE c.guild_id = $1 AND c.division = $2 AND c.status = 'approved' AND NOT u.is_placeholder
+           AND c.id NOT IN (SELECT character_id FROM team_members WHERE team_id = $3 AND left_at IS NULL)
+         ORDER BY regexp_replace(lower(c.name), '^the +', '') LIMIT 25`, [interaction.guildId, tm[0].division, teamId]);
+    if (!rows.length) return show(interaction, { content: '⚠️ Nobody else in that division can join. Vacate the belts instead.', embeds: [], components: withHome([row(btn(`ui:tf:v:t:${teamId}`, '◀ Back'))]) });
+    return show(interaction, {
+        content: `🔁 Who takes their place on **${tm[0].name}**? The team keeps the belts and the new member is added to this title reign.`,
+        embeds: [],
+        components: withHome([select(`ui:tf:rp:t:${teamId}:${outId}`, 'Pick the replacement', rows.map((r) => ({ label: clip(r.name, 100), value: String(r.id) }))), row(btn(`ui:tf:v:t:${teamId}`, 'Cancel'))])
+    });
+}
+
+/** Swaps a member out and keeps the team's titles: the newcomer is added to the current reigns. */
+async function replaceMember(interaction, teamId, outId, inId) {
+    const { requireCharacter } = require('../utils/characterUtils');
+    const out = await requireCharacter(interaction.guildId, outId);
+    const inn = await requireCharacter(interaction.guildId, inId, { statuses: ['approved'] });
+    const { rows: tm } = await pool.query(`SELECT * FROM teams WHERE id = $1 AND guild_id = $2 AND status = 'active'`, [teamId, interaction.guildId]);
+    if (!tm[0]) throw new UserError('That team isn\'t active anymore.');
+    if (inn.division !== tm[0].division) throw new UserError(`**${inn.name}** is in a different division.`);
+    const held = await require('../db/pool').withTransaction(async (client) => {
+        const { rows: on } = await client.query(`SELECT 1 FROM team_members WHERE team_id = $1 AND character_id = $2 AND left_at IS NULL`, [teamId, inn.id]);
+        if (on.length) throw new UserError(`**${inn.name}** is already on the team.`);
+        const { rows: gone } = await client.query(`UPDATE team_members SET left_at = now() WHERE team_id = $1 AND character_id = $2 AND left_at IS NULL RETURNING 1`, [teamId, out.id]);
+        if (!gone.length) throw new UserError(`**${out.name}** isn't on the team anymore.`);
+        await client.query(`INSERT INTO team_members (team_id, character_id) VALUES ($1, $2)`, [teamId, inn.id]);
+        const { rows: reigns } = await client.query(
+            `SELECT tr.id, ti.name FROM title_reigns tr JOIN titles ti ON ti.id = tr.title_id WHERE tr.team_id = $1 AND tr.lost_date IS NULL`, [teamId]);
+        for (const r of reigns) {
+            const { rows: has } = await client.query(`SELECT 1 FROM title_reign_members WHERE reign_id = $1 AND character_id = $2`, [r.id, inn.id]);
+            if (!has.length) await client.query(`INSERT INTO title_reign_members (reign_id, character_id) VALUES ($1, $2)`, [r.id, inn.id]);
+        }
+        return reigns.map((r) => r.name);
+    });
+    await require('../utils/audit').logAudit(interaction.guildId, interaction.user.id, 'team_member_replaced', { team: tm[0].name, out: out.name, in: inn.name, titles: held });
+    return { content: `🔁 **${inn.name}** replaced **${out.name}** on **${tm[0].name}**.${held.length ? ` They keep the ${held.join(' and the ')}.` : ''}` };
 }
 
 async function groupMembers(t, id) {
@@ -323,6 +429,7 @@ async function groupView(interaction, t, id, notice = null) {
         if (isAdmin(interaction) && grp?.status === 'active') {
             const staff = [btn(`ui:pg:${t === 't' ? 'tm+' : 'fc+'}:${id}:${grp.division}:0`, '➕ Add member', G), btn(`ui:tf:rm:${t}:${id}`, '➖ Remove member')];
             if (t === 't') staff.push(btn(`ui:tf:rn:${id}`, '✏️ Rename'));
+            staff.push(btn(`ui:tf:sl:${t}:${id}`, '📖 Storyline')); // 4.3
             staff.push(btn(`ui:tf:dq:${t}:${id}`, '💔 Disband', D));
             components.push(row(...staff));
         }
@@ -811,7 +918,35 @@ async function wrestlerStaffRun(interaction, charId, sub, values = {}) {
 
 // ================================================================== home sections
 
+// 4.3: a one-line "what is this / what to do" tip on top of each section
+const SECTION_TIPS = {
+    stand: 'Switch between leaderboards, division ladders and power rankings with the buttons.',
+    stats: 'Pick a wrestler to see their record, match history, opponents and head-to-head.',
+    legacy: 'The honor roll: Money in the Bank, Royal Rumble, MVP, yearly awards and the Hall of Fame.',
+    feuds: 'Pick a feud to see its timeline and how heated it is.',
+    tourn: 'Pick a tournament to see its bracket and who\'s still in.',
+    contract: 'Contracts are just for fun: who\'s signed, free agents and career earnings.'
+};
+/** Puts a 💡 tip line on the first real screen this interaction shows. */
+function withTip(interaction, text) {
+    if (!text) return interaction;
+    let done = false;
+    const add = (p) => {
+        if (done || !p || typeof p !== 'object' || /^⏳/.test(p.content || '')) return p;
+        done = true;
+        return { ...p, content: [`💡 _${text}_`, p.content].filter(Boolean).join('\n') };
+    };
+    return new Proxy(interaction, {
+        get(t, k) {
+            if (k === 'update' || k === 'editReply' || k === 'reply') return (p) => t[k](add(p));
+            const v = Reflect.get(t, k, t);
+            return typeof v === 'function' ? v.bind(t) : v;
+        }
+    });
+}
+
 function openSection(interaction, key) {
+    interaction = withTip(interaction, SECTION_TIPS[key]);
     if (key === 'stand') return standingsPanel(interaction, 'pw');
     if (key === 'stats') return open(interaction, () => pickerPayload(interaction, 'st'));
     if (key === 'legacy') return legacyPanel(interaction);
@@ -862,7 +997,24 @@ async function handle(interaction, parts) {
             if (!members.length) throw new UserError('Nobody is in it.');
             return show(interaction, { content: 'Who leaves?', embeds: [], components: withHome([select(`ui:tf:rs:${b}:${c}`, 'Pick who to remove', members.map((m) => ({ label: clip(m.name, 100), value: String(m.id) }))), row(btn(`ui:tf:v:${b}:${c}`, '◀ Back'))]) });
         }
-        if (a === 'rs') return groupAction(interaction, b, c, () => capture(interaction, GROUP[b].cmd, 'remove-member', { [GROUP[b].opt]: c, character: v }));
+        if (a === 'rs') return removeMember(interaction, b, c, v);
+        if (a === 'rv') return groupAction(interaction, b, c, () => capture(interaction, GROUP[b].cmd, 'remove-member', { [GROUP[b].opt]: c, character: d }));
+        if (a === 'rk') return replacePick(interaction, c, d);
+        if (a === 'rp') return groupAction(interaction, 't', c, () => replaceMember(interaction, c, d, v));
+        if (a === 'new') {
+            requireAdmin(interaction, 'make teams and factions');
+            const tag = b === 't';
+            return interaction.showModal(modal(`ui:md:tnew:${tag ? 't' : 'f'}`, tag ? 'New tag team' : 'New faction', [
+                { id: 'name', label: tag ? 'Team name' : 'Faction name', required: true, max: 40 },
+                { id: 'members', label: tag ? 'Wrestlers (2 to 4, one per line)' : 'Wrestlers (3 to 8, one per line)', required: true, long: true, max: 400, placeholder: 'Jey Uso\nJimmy Uso' },
+                { id: 'storyline', label: 'How they became a team (optional)', long: true, max: 500 }]));
+        }
+        if (a === 'sl') {
+            requireAdmin(interaction, 'change teams and factions');
+            const { rows } = await pool.query(`SELECT storyline FROM ${GROUP[b].table} WHERE id = $1 AND guild_id = $2`, [c, interaction.guildId]);
+            return interaction.showModal(modal(`ui:md:tsl:${b}:${c}`, 'How they became a team', [
+                { id: 'storyline', label: 'Storyline (leave empty to remove it)', long: true, max: 500, value: rows[0]?.storyline }]));
+        }
         if (a === 'rn') {
             requireAdmin(interaction, 'rename teams');
             const { rows } = await pool.query(`SELECT name FROM teams WHERE id = $1 AND guild_id = $2`, [b, interaction.guildId]);
@@ -1212,6 +1364,13 @@ async function onModal(interaction, what, a, b) {
     }
 
     if (what === 'trn') return groupAction(interaction, 't', a, () => capture(interaction, 'tagteam', 'rename', { team: a, name: field(interaction, 'name') }));
+    if (what === 'tnew') return newGroup(interaction, a);
+    if (what === 'tsl') {
+        requireAdmin(interaction, 'change teams and factions');
+        const story = field(interaction, 'storyline');
+        await pool.query(`UPDATE ${GROUP[a].table} SET storyline = $3 WHERE id = $1 AND guild_id = $2`, [b, interaction.guildId, story || null]);
+        return groupView(interaction, a, b, story ? '📖 Storyline saved.' : '📖 Storyline removed.');
+    }
 
     if (what === 'fds') {
         requireAdmin(interaction, 'start feuds');

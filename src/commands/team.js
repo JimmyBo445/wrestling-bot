@@ -19,7 +19,7 @@ const CHAR = (o, name, desc, req) => o.setName(name).setDescription(desc).setReq
 
 const data = new SlashCommandBuilder()
     .setName('team')
-    .setDescription('Tag teams and factions: create, view and manage')
+    .setDescription('👥 Tag teams and factions: see their cards (staff: make and change them)')
     .setDMPermission(false)
     .addSubcommand((s) => {
         s.setName('create').setDescription('[Admin] Create a tag team (2-4) or a faction (3-8)')
@@ -29,7 +29,8 @@ const data = new SlashCommandBuilder()
             .addStringOption((o) => CHAR(o, 'member2', 'Second member', true));
         for (let n = 3; n <= 8; n++) s.addStringOption((o) => CHAR(o, `member${n}`, n <= 4 ? `Member ${n} (optional)` : `Member ${n} (factions only)`, false));
         return s.addStringOption((o) => o.setName('division').setDescription('Factions: division (default: the first member\'s)').setRequired(false).addChoices(...DIVS))
-            .addStringOption((o) => o.setName('image_url').setDescription('Tag teams: picture link (optional)').setRequired(false));
+            .addStringOption((o) => o.setName('image_url').setDescription('Tag teams: picture link (optional)').setRequired(false))
+            .addStringOption((o) => o.setName('storyline').setDescription('How they became a team (optional)').setRequired(false).setMaxLength(500));
     })
     .addSubcommand((s) => s.setName('list').setDescription('All active tag teams and factions')
         .addStringOption((o) => KIND(o, false, 'Only tag teams or only factions')))
@@ -61,6 +62,13 @@ async function resolveGroup(guildId, value) {
     throw new UserError('I could not find that tag team or faction. Pick one from the list that appears as you type.');
 }
 
+/** Saves "how they became a team" on the newest active team/faction with that name. */
+async function setStoryline(guildId, kind, name, story) {
+    const table = kind === 'faction' ? 'factions' : 'teams';
+    await pool.query(`UPDATE ${table} SET storyline = $3 WHERE id = (SELECT id FROM ${table} WHERE guild_id = $1 AND lower(name) = lower($2) AND status = 'active' ORDER BY id DESC LIMIT 1)`,
+        [guildId, name, String(story).trim().slice(0, 500) || null]);
+}
+
 /** Hands the interaction to the tag team or faction code with the option names it expects. */
 function handOff(interaction, sub, values) {
     const orig = interaction.options;
@@ -77,7 +85,7 @@ function handOff(interaction, sub, values) {
 }
 
 module.exports = {
-    data,
+    data, setStoryline,
 
     async autocomplete(interaction) {
         const focused = interaction.options.getFocused(true);
@@ -110,6 +118,14 @@ module.exports = {
 
         if (sub === 'create') {
             const kind = interaction.options.getString('kind') || 'tag';
+            // 4.3: optional storyline, saved once the team exists
+            const story = interaction.options.getString('storyline');
+            if (story) {
+                const name = String(interaction.options.getString('name') || '').trim();
+                const out = await module.exports.execute(handOff(interaction, 'create', { storyline: null }));
+                await setStoryline(guildId, kind, name, story);
+                return out;
+            }
             const members = [];
             for (let n = 1; n <= 8; n++) { const v = interaction.options.getString(`member${n}`); if (v) members.push(v); }
             if (kind === 'tag') {

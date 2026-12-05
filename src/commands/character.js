@@ -537,4 +537,4 @@ void reply; void DIVISION_THEME;
 // 3.9: Discord lists submit, profile, picture and assign. Edit, story, retire, transfer… are buttons
 // on the wrestler's screen (/whois or /fnlw → My Wrestlers); the old subcommands still work inside the bot.
 require('../utils/slim').keepSubs(module.exports, { show: ['submit', 'profile', 'picture', 'assign', 'give', 'take', 'open', 'overall'],
-    description: 'Your wrestlers. Edit/story: /fnlw → My Wrestlers. Staff (retire, transfer, unclaim): /whois' });
+    description: '🙋 Your wrestlers: submit, profile card, picture. Staff tools (retire, transfer, unclaim): /whois' });

@@ -332,7 +332,7 @@ const POWERS = (guildId) => [
     '- Or propose_commands: call list_commands to find the command, command_options for its exact option names, then propose the steps. One ✅ can hold up to 20 steps, so batch similar work (e.g. one step per team).',
     `- Questions the lookups don't answer: database_tables, then query_database (always WHERE guild_id = '${guildId}').`,
     '- Channel messages: list_channels / read_channel to read; propose_send_message, propose_edit_message, propose_delete_messages to change.',
-    '- Registering teams people posted in a channel: read_channel, match each post to existing wrestlers (find_wrestlers or query_database), then one propose_commands with a /team create step per team. List any post you could not match and why. Removing or changing teams is on the buttons: 🏠 Home → 👥 Teams & Factions (browse_screens to find it).',
+    '- Registering teams people posted in a channel: read_channel, match each post to existing wrestlers (find_wrestlers or query_database), then one propose_commands with a /team create step per team. List any post you could not match and why. Making, changing or removing teams is on the buttons: start at ui:h:teams (👥 Teams). A new team: ➕ New tag team / faction opens a form (name, wrestlers one per line, optional storyline).',
     'Every change waits for a staff ✅, and runs as the staff member who presses it with their normal permissions.',
     'If a step comes back with an error, fix it and propose again rather than giving up.'
 ].join('\n');

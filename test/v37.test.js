@@ -28,7 +28,8 @@ const q = async (sql, a) => (await f.pool.query(sql, a)).rows;
     await t('/whois character: who plays them, plus all that player\'s wrestlers (anyone can use it)', async () => {
         const i = await run('whois', null, { character: ACE }, PLAYER);
         const out = text(i);
-        assert.match(out, /Who is Ace Blackout\? \*\*Ace Blackout\*\* is played by <@u1>/);
+        assert.match(out, /Ace Blackout 💡 _Played by <@u1>/); // 4.3: wrestler page with "at a glance"
+        assert.match(out, /At a glance[\s\S]*Record:[\s\S]*Titles:[\s\S]*Part of:/);
         assert.match(out, /All of .*'s wrestlers \(3\)/);
         assert.match(out, /\*\*Ace Blackout\*\* ◀\nCustom · 0-0 · 🏆 Showtime/);
         assert.match(out, /\*\*Liv Morgan\*\*\nWomen's · 0-0/);

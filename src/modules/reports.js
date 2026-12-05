@@ -82,13 +82,22 @@ function parseFinish(text) {
 
 // ------------------------------------------------------------------ player side
 
-async function playerPanel(interaction, notice = null) {
-    const list = await reportable(interaction.guildId, interaction.user.id);
-    const embed = new EmbedBuilder().setColor(0x3498DB).setTitle('📝 Report a match result')
+async function playerPanel(interaction, notice = null, draftId = null) {
+    let list = await reportable(interaction.guildId, interaction.user.id);
+    if (draftId) list = list.filter((m) => String(m.draft_id) === String(draftId));
+    let none = 'None of your wrestlers have a match on the current cards that still needs a result.';
+    if (draftId && !list.length) {
+        // 4.3: pressed on a card: say why there's nothing to pick
+        const { rows } = await pool.query(
+            `SELECT 1 FROM card_draft_matches cdm WHERE cdm.draft_id = $1
+               AND EXISTS (SELECT 1 FROM characters c JOIN users u ON u.id = c.owner_id WHERE c.id = ANY(cdm.character_ids) AND u.discord_id = $2)`, [draftId, interaction.user.id]);
+        none = rows.length ? '✅ Your match on this card already has a result.' : 'Only the wrestlers in these matches can report them, and none of yours are on this part of the card.';
+    }
+    const embed = new EmbedBuilder().setColor(0x3498DB).setTitle('📝 Report your match')
         .setDescription(list.length
-            ? `${list.length} of your card match${list.length === 1 ? '' : 'es'} still need${list.length === 1 ? 's' : ''} a result. Pick one, then who won.\n\n${list.map((m) => `• **${where(m)}**: ${vsText(m)}${m.title_name ? ` · 🏆 ${m.title_name}` : ''}`).join('\n')}`.slice(0, 4000)
-            : 'None of your wrestlers have an unrecorded match on the current cards.')
-        .setFooter({ text: 'Staff approve it before it counts. To add a screenshot, use /match report.' });
+            ? `💡 _Pick your match, then who won. Only you can see this._\n\n${list.map((m) => `• **${where(m)}**: ${vsText(m)}${m.title_name ? ` · 🏆 ${m.title_name}` : ''}`).join('\n')}`.slice(0, 4000)
+            : none)
+        .setFooter({ text: 'Staff approve every result before it counts. You get a DM either way.' });
     const components = [];
     if (list.length) {
         components.push(row(new StringSelectMenuBuilder().setCustomId('ui:rp:m').setPlaceholder('Which match?')
@@ -102,24 +111,59 @@ async function pickWinner(interaction, draftId, position) {
     const m = await slotFor(interaction.guildId, draftId, position);
     if (!m || m.match_id) throw new UserError('That match is already recorded or no longer on the card.');
     if (!m.people.some((p) => p.discord_id === interaction.user.id)) throw new UserError('You can only report matches your own wrestlers are in.');
+    const taken = await firstReport(interaction.guildId, m, interaction.user.id);
+    if (taken) return alreadyReported(interaction, m, taken);
     const opts = outcomes(m);
     const winners = opts.filter((o) => !['d', 'n'].includes(o.code));
     const rows = [];
     for (let i = 0; i < winners.length; i += 4) rows.push(row(...winners.slice(i, i + 4).map((o) => btn(`ui:rp:w:${draftId}:${position}:${o.code}`, clip(`🏆 ${o.label}`, 80), P))));
     rows.push(row(btn(`ui:rp:w:${draftId}:${position}:d`, 'Draw'), btn(`ui:rp:w:${draftId}:${position}:n`, 'No contest'), btn('ui:rp:h', '◀ Back')));
-    return show(interaction, { content: `**${where(m)}**: ${vsText(m)}${m.title_name ? ` · 🏆 ${m.title_name}` : ''}\n**How did it end?** Next you can add the finish, score and notes (all optional).`, embeds: [], components: rows.slice(0, 5) });
+    return show(interaction, { content: `**${where(m)}**: ${vsText(m)}${m.title_name ? ` · 🏆 ${m.title_name}` : ''}\n**Who won?** Next you can say how they won and add a screenshot and a note. Those are all optional.`, embeds: [], components: rows.slice(0, 5) });
+}
+
+/** 4.3: the first report for a match counts. Someone else's pending report for it, or null. */
+async function firstReport(guildId, m, discordId) {
+    const { rows } = await pool.query(
+        `SELECT * FROM match_reports WHERE guild_id = $1 AND status = 'pending' AND reporter <> $2
+           AND ((draft_id = $3 AND position = $4) OR (match_type = $5 AND (SELECT array_agg(x ORDER BY x) FROM unnest(character_ids) x) = (SELECT array_agg(x ORDER BY x) FROM unnest($6::bigint[]) x)))
+         ORDER BY id LIMIT 1`, [guildId, String(discordId), m.draft_id, m.position, m.match_type, m.character_ids]);
+    return rows[0] || null;
+}
+
+function alreadyReported(interaction, m, r) {
+    return show(interaction, {
+        content: `⏳ **Already reported.** <@${r.reporter}> reported **${outcomeLabel(m, r.result_code)}**${r.finish ? ` (${FINISH_NAME[r.finish] || r.finish})` : ''} for ${vsText(m)}. It's waiting for staff.\n${r.other_note ? `Your note for staff: _${clip(r.other_note, 200)}_` : 'Disagree, or want to add something? Send staff a note.'}`,
+        embeds: [],
+        components: [row(btn(`ui:rp:n:${r.id}`, r.other_note ? '✍️ Change my note' : '✍️ Send staff a note', P), btn('ui:rp:h', '◀ My matches'))],
+        allowedMentions: NO_MENTIONS
+    });
 }
 
 function detailsForm(draftId, position, code) {
-    const inp = (id, label, opts = {}) => {
-        const t = new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(opts.long ? TextInputStyle.Paragraph : TextInputStyle.Short).setRequired(false).setMaxLength(opts.max || 100);
-        if (opts.placeholder) t.setPlaceholder(opts.placeholder);
-        return new ActionRowBuilder().addComponents(t);
-    };
-    return new ModalBuilder().setCustomId(`ui:rpm:${draftId}:${position}:${code}`).setTitle('Match details (all optional)').addComponents(
-        inp('finish', 'Finish (optional)', { max: 40, placeholder: 'Pinfall, submission, DQ, count-out, KO, forfeit…' }),
-        inp('score', 'Score (optional)', { max: 20, placeholder: 'e.g. 2-1' }),
-        inp('notes', 'Notes (optional)', { long: true, max: 300 }));
+    // 4.3: everything optional, and it says so. The screenshot uploads right here (no link needed).
+    const { LabelBuilder, FileUploadBuilder } = require('discord.js');
+    const finish = new StringSelectMenuBuilder().setCustomId('finish').setPlaceholder('Pinfall, submission, DQ…').setRequired(false).setMinValues(0).setMaxValues(1)
+        .addOptions(FINISHES.map((f) => ({ label: f.name, value: f.value })));
+    const notes = new TextInputBuilder().setCustomId('notes').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300).setPlaceholder('e.g. great match, close finish');
+    return new ModalBuilder().setCustomId(`ui:rpm:${draftId}:${position}:${code}`).setTitle('Match details (all optional)').addLabelComponents(
+        new LabelBuilder().setLabel('How did they win? (optional)').setStringSelectMenuComponent(finish),
+        new LabelBuilder().setLabel('Screenshot (optional)').setDescription('A picture of the result screen. You can skip this.').setFileUploadComponent(new FileUploadBuilder().setCustomId('proof').setRequired(false).setMaxValues(1)),
+        new LabelBuilder().setLabel('Short note (optional)').setTextInputComponent(notes));
+}
+
+/** Reads the details form back. Works with the new form and the old one (finish as text, score). */
+function readDetails(interaction) {
+    let finish = null, proof = null;
+    try { finish = interaction.fields.getStringSelectValues('finish')?.[0] || null; } catch (_) { finish = parseFinish(field(interaction, 'finish')); }
+    try {
+        const files = interaction.fields.getUploadedFiles('proof');
+        const f = files && [...files.values()][0];
+        if (f) {
+            if (!/^image\//.test(f.contentType || '') && !/\.(png|jpe?g|gif|webp)$/i.test(f.name || '')) throw new UserError('The screenshot has to be a picture (png, jpg, gif or webp).');
+            proof = { url: f.url, name: f.name };
+        }
+    } catch (e) { if (e instanceof UserError) throw e; proof = null; }
+    return { finish, proof, notes: field(interaction, 'notes') || null, score: field(interaction, 'score') || null };
 }
 
 /**
@@ -134,6 +178,8 @@ async function submitReport(interaction, { draftId, position, code, finish = nul
     if (!outcomes(m).some((o) => o.code === String(code))) throw new UserError('Pick who won from the list.');
     if (notes && notes.length > 300) throw new UserError('Keep the notes under 300 characters.');
     if (score && score.length > 20) throw new UserError('Keep the score short, like 2-1.');
+    const taken = await firstReport(guildId, m, interaction.user.id);
+    if (taken) throw new UserError(`<@${taken.reporter}> already reported this match, and it's waiting for staff. If you disagree, open it again and send staff a note.`);
     const { rows: mine } = await pool.query(
         `SELECT id FROM match_reports WHERE guild_id = $1 AND draft_id = $2 AND position = $3 AND reporter = $4 AND status = 'pending'`, [guildId, draftId, position, interaction.user.id]);
     let report;
@@ -150,8 +196,8 @@ async function submitReport(interaction, { draftId, position, code, finish = nul
     const posted = await postForStaff(interaction, report, proof, Boolean(mine[0]));
     const others = await pendingSiblings(report);
     const clash = others.some((o) => o.result_code !== report.result_code);
-    return `📝 Sent! **${outcomeLabel(m, code)}** in ${where(m)} is waiting for staff to approve it${posted ? '' : ' (they\'ll see it in 🛠 Staff → 📝 Reported)'}.`
-        + `${clash ? '\n⚠️ Someone else in this match reported a different result, so staff will check both.' : ''}\nYou'll get a DM when it's approved or denied.`;
+    return `📝 **Sent!** **${outcomeLabel(m, code)}** in ${where(m)} is waiting for staff to approve it${posted ? '' : ' (they\'ll see it in 🛠 Staff → 📥 Waiting on you)'}.`
+        + `${proof?.url ? ' 📸 Screenshot included.' : ''}${clash ? '\n⚠️ Someone else in this match reported a different result, so staff will check both.' : ''}\nYou'll get a DM when it's approved or denied.`;
 }
 
 /** Other pending reports for the same match. */
@@ -180,6 +226,7 @@ async function reportEmbed(r) {
             r.score ? `**Score:** ${r.score}` : null,
             r.notes ? `**Notes:** ${r.notes}` : null,
             `**Reported by:** <@${r.reporter}>`,
+            r.other_note ? `⚠️ **Note from <@${r.other_note_by}>** (also in the match): ${r.other_note}` : null,
             '', statusLine
         ].filter((x) => x !== null).join('\n').slice(0, 4000));
     if (r.status === 'pending') {
@@ -193,7 +240,7 @@ const staffButtons = (r) => (r.status === 'pending' ? [row(btn(`ui:rr:ok:${r.id}
 
 async function postForStaff(interaction, report, proof, replaced) {
     const { rows } = await pool.query(`SELECT admin_channel_id, pending_channel_id FROM guilds WHERE guild_id = $1`, [report.guild_id]);
-    const chId = rows[0]?.admin_channel_id || rows[0]?.pending_channel_id;
+    const chId = rows[0]?.pending_channel_id || rows[0]?.admin_channel_id; // 4.3: one approval channel for everything
     const embed = await reportEmbed(report);
     const files = [];
     if (proof?.url) {
@@ -365,6 +412,17 @@ async function handle(interaction, parts) {
 
     if (kind === 'rp') {
         if (a === 'h') return playerPanel(interaction);
+        if (a === 'd') return playerPanel(interaction, null, b); // 4.3: 📝 Report your match on a posted card
+        if (a === 'n') {
+            const { rows } = await pool.query(`SELECT * FROM match_reports WHERE id = $1 AND guild_id = $2 AND status = 'pending'`, [b, interaction.guildId]);
+            if (!rows[0]) throw new UserError('Staff already handled that report.');
+            const [m] = await withNames([rows[0]]);
+            if (!m.people.some((p) => p.discord_id === interaction.user.id)) throw new UserError('Only the wrestlers in that match can send a note about it.');
+            const t = new TextInputBuilder().setCustomId('note').setLabel('Your note for staff').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(300)
+                .setPlaceholder('e.g. I actually won by submission');
+            if (rows[0].other_note && rows[0].other_note_by === interaction.user.id) t.setValue(rows[0].other_note);
+            return interaction.showModal(new ModalBuilder().setCustomId(`ui:rpm:n:${b}`).setTitle('Note for staff').addComponents(new ActionRowBuilder().addComponents(t)));
+        }
         if (a === 'm') { const [d, p] = String(v).split(':'); return pickWinner(interaction, d, Number(p)); }
         if (a === 'w') {
             // check before opening the form, so nobody fills it in for nothing
@@ -375,11 +433,18 @@ async function handle(interaction, parts) {
         }
     }
     if (kind === 'rpm') {
-        const text = field(interaction, 'finish');
-        const finish = parseFinish(text);
-        let notes = field(interaction, 'notes') || null;
-        if (text && !finish) notes = [`Finish: ${text}`, notes].filter(Boolean).join(' · ');
-        const msg = await submitReport(interaction, { draftId: a, position: Number(b), code: c, finish, score: field(interaction, 'score') || null, notes });
+        if (a === 'n') {
+            const { rows } = await pool.query(`UPDATE match_reports SET other_note = $3, other_note_by = $4 WHERE id = $1 AND guild_id = $2 AND status = 'pending' RETURNING *`,
+                [b, interaction.guildId, field(interaction, 'note').slice(0, 300), interaction.user.id]);
+            if (!rows[0]) throw new UserError('Staff already handled that report.');
+            await refreshPost(interaction.client, rows[0].id);
+            return playerPanel(interaction, '✍️ Your note was added to the report for staff.');
+        }
+        let d;
+        try { d = readDetails(interaction); } catch (e) { if (!(e instanceof UserError)) throw e; return playerPanel(interaction, `⚠️ ${e.message} Nothing was sent, so try again.`); }
+        let msg;
+        try { msg = await submitReport(interaction, { draftId: a, position: Number(b), code: c, ...d }); }
+        catch (e) { if (!(e instanceof UserError)) throw e; msg = `⚠️ ${e.message}`; }
         return playerPanel(interaction, msg);
     }
 

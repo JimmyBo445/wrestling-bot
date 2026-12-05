@@ -276,7 +276,7 @@ module.exports = {
 // 3.9: one command. /legacy is the honor roll; /legacy wrestler: shows one wrestler's accolades.
 // Staff give and take back accolades, rename award names and run votes with buttons there.
 require('../utils/slim').asScreen(module.exports, {
-    description: 'Money in the Bank, Royal Rumble, Face of FNLW MVP and year-end awards: the honor roll and votes',
+    description: '🎖 MITB, Royal Rumble, MVP and yearly awards: the honor roll and votes',
     options: [
         { type: 3, name: 'wrestler', description: 'One wrestler\'s accolades (leave empty for the honor roll)', required: false, autocomplete: true },
         { type: 6, name: 'player', description: 'Or one player\'s accolades', required: false }

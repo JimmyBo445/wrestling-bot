@@ -14,7 +14,7 @@ module.exports = makeUmbrella({
 
 // 3.9: one command. /directory opens the roster list with buttons for roster cards, Hall of Fame and injuries.
 require('../utils/slim').asScreen(module.exports, {
-    description: 'The roster, roster cards, the Hall of Fame and the injury report',
+    description: '📋 The roster, roster cards, the Hall of Fame and injuries',
     options: [
         { type: 3, name: 'page', description: 'What to open (default: the roster list)', required: false,
             choices: [{ name: 'Roster list', value: 'list' }, { name: 'Roster cards (flip through)', value: 'roster' }, { name: 'Hall of Fame', value: 'hof' }, { name: 'Injury report', value: 'injuries' }] },

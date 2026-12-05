@@ -12,22 +12,26 @@ const busy = new Set();
 const btn = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 const row = (...c) => new ActionRowBuilder().addComponents(...c);
 
-/** What the menu looks like. Button ids end in :mp so the usage report can count menu presses. */
+/** What the menu looks like. Button ids end in :mp so the usage report can count menu presses.
+ *  4.3: a 3-step "Start here" for new players, then the everyday buttons for everyone else. */
 function payload(guildName) {
-    const embed = new EmbedBuilder().setColor(0xC0392B).setTitle(`🏟 ${guildName || 'FNLW'}: start here`).setDescription([
-        'Tap a button. **Only you see the answer**, so you can\'t mess anything up.',
+    const embed = new EmbedBuilder().setColor(0xC0392B).setTitle(`👋 Welcome to ${guildName || 'FNLW'}! Start here`).setDescription([
+        '💡 _Tap a button. **Only you see the answer**, so you can\'t mess anything up._',
         '',
-        '🙋 New here? **Request a character** (an ⚪ open Men\'s, Women\'s or 🟣 LuchaDerpy one) or **make a custom wrestler**. Staff approve it.',
-        '🔄 Want to be someone else? **Switch character** trades yours for an ⚪ open one (staff approve it).',
-        '🙋 **My wrestlers**: edit them, see what you\'re booked in, report results.',
-        '📨 **My requests**: see what\'s waiting for staff (and cancel it if you changed your mind).'
+        '**1️⃣ Get your wrestler.** Pick a Men\'s or Women\'s wrestler nobody plays yet (🙋 **Request a character**), or make your own (🆕 **Make a custom wrestler**: only a name is needed, the rest is optional).',
+        '**2️⃣ Wait for staff to approve it.** You get a DM either way. 📨 **My requests** shows what\'s still waiting.',
+        '**3️⃣ Sign up for shows.** When signups are open, 🗳 **Sign up for a show** gets you on the card.',
+        '',
+        '**Already wrestling?** 🙋 My wrestlers · 📝 Report your match · 🏆 Champions · 📅 This week\'s card · 🏠 Everything else',
+        '🔄 _Want to be someone else? **Switch** trades your wrestler for an open one (staff approve it)._'
     ].join('\n'));
     return {
         embeds: [embed],
         components: [
-            row(btn('ui:rq:h:mw:mp', '🙋 Request a character', ButtonStyle.Success), btn('ui:sw:h:mw:mp', '🔄 Switch character'), btn('ui:mk:h:mp', '🆕 Make a custom wrestler'), btn('ui:h:mine:mp', '🙋 My wrestlers', ButtonStyle.Primary), btn('ui:mr:h:mp', '📨 My requests')),
-            row(btn('ui:rp:h:mp', '📝 Report a result'), btn('ui:h:champs:mp', '🏆 Champions'), btn('ui:h:show:mp', '📅 Next show'), btn('ui:h:results:mp', '📰 Results'), btn('ui:h:roster:mp', '📋 Roster')),
-            row(btn('ui:h:stats:mp', '📊 Stats'), btn('ui:h:stand:mp', '📈 Standings'), btn('ui:h:legacy:mp', '🎖 Legacy'), btn('ui:h:help:mp', '❓ Help'))
+            row(btn('ui:rq:h:mw:mp', '1️⃣ 🙋 Request a character', ButtonStyle.Success), btn('ui:mk:h:mp', '1️⃣ 🆕 Make a custom wrestler', ButtonStyle.Success),
+                btn('ui:mr:h:mp', '2️⃣ 📨 My requests', ButtonStyle.Primary), btn('ui:mp:su:mp', '3️⃣ 🗳 Sign up for a show', ButtonStyle.Primary)),
+            row(btn('ui:h:mine:mp', '🙋 My wrestlers'), btn('ui:rp:h:mp', '📝 Report your match'), btn('ui:h:champs:mp', '🏆 Champions'), btn('ui:h:show:mp', '📅 This week\'s card'), btn('ui:h:home:mp', '🏠 Everything else')),
+            row(btn('ui:sw:h:mw:mp', '🔄 Switch to a different wrestler'))
         ],
         allowedMentions: { parse: [] }
     };

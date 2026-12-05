@@ -259,7 +259,7 @@ const json = (i) => JSON.stringify(i.responses.at(-1).p.components.map((r) => (r
 
     await t('/whois: a Men\'s superstar used only in 🟣 shows its player; tabs fit in rows of 5', async () => {
         let i = await run('whois', null, { character: await id('Dragon Lee') }, P('u1'));
-        assert.match(text(i), /Dragon Lee\*\* is played by <@u4>/);
+        assert.match(text(i), /Dragon Lee 💡 _Played by <@u4>/);
         assert.match(text(i), /🟣 LuchaDerpy/);
         i = await click('ui:sd:pw:all', priv(P('u1')));
         for (const r of i.responses.at(-1).p.components) assert.ok(r.toJSON().components.length <= 5);

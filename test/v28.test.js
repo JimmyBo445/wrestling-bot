@@ -164,9 +164,9 @@ const edits = [];
         assert.strictEqual(rows[0].status, 'closed');
     });
     await t('help lists signup for admins only', async () => {
-        const a = await run('help', null, {}, ADM);
+        const a = await run('help', null, { all: true }, ADM);
         assert.match(text(a), /`signups`/, text(a)); // 3.8: signups are buttons now
-        const pl = await run('help', null, {}, P('u1'));
+        const pl = await run('help', null, { all: true }, P('u1'));
         assert.ok(!/signup-open/.test(text(pl)), text(pl));
     });
 

@@ -122,7 +122,7 @@ module.exports = {
 
 // 3.9: one command. /feud lists the feuds; /feud feud: opens one (staff buttons: log a moment, heat, end, start).
 require('../utils/slim').asScreen(module.exports, {
-    description: 'Rivalries and storylines: a timeline and heat meter for each feud',
+    description: '🔥 Feuds: a timeline and heat meter for each rivalry',
     options: [{ type: 3, name: 'feud', description: 'Open one feud (leave empty for the list)', required: false, autocomplete: true }],
     screen: (i) => require('../modules/screens').feudScreen(i),
     autocomplete: async (i) => i.respond(await require('../utils/feudUtils').autocompleteFeuds(i, i.options.getFocused(), {}))

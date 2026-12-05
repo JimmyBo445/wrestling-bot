@@ -6,7 +6,7 @@ async function t(name, fn) { try { await fn(); passed++; console.log('  ok  ', n
 (async () => {
     await f.resetDb();
     await t('/help for a player hides admin-only commands and admin subcommands', async () => {
-        const i = await run('help', null, {}, { admin: false, user: 'u1' });
+        const i = await run('help', null, { all: true }, { admin: false, user: 'u1' });
         const t1 = text(i);
         assert.match(t1, /\/character/); assert.match(t1, /\/stats/);
         // 3.7: players see /match, but only `report`
@@ -16,7 +16,7 @@ async function t(name, fn) { try { await fn(); passed++; console.log('  ok  ', n
         assert.ok(i.responses[0].p.flags & 64, 'private');
     });
     await t('/help for an admin shows everything with lock markers', async () => {
-        const i = await run('help', null, {}, { admin: true });
+        const i = await run('help', null, { all: true }, { admin: true });
         const t1 = text(i);
         for (const c of ['/character', '/team', '/match', '/card', '/admin', '/championship', '/standings']) assert.ok(t1.includes(c), c);
         assert.match(t1, /🔒/);

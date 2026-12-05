@@ -14,7 +14,7 @@ const { AttachmentBuilder } = require('discord.js');
 
 const data = new SlashCommandBuilder()
     .setName('admin')
-    .setDescription('Admin tools')
+    .setDescription('[Staff] Older admin tools: pending list, channels, data. Easier: /staff')
     .setDMPermission(false)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName('pending').setDescription('Review waiting requests (characters, challenges, match requests, streak prompts)'))

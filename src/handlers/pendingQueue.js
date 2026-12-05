@@ -74,8 +74,8 @@ function buildButtons(r) {
         )];
     }
     return [new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(`pending_approve_${r.id}`).setLabel('Approve').setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId(`pending_deny_${r.id}`).setLabel('Deny').setStyle(ButtonStyle.Danger)
+        new ButtonBuilder().setCustomId(`pending_approve_${r.id}`).setLabel('✅ Approve').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(`pending_deny_${r.id}`).setLabel('❌ Reject').setStyle(ButtonStyle.Danger)
     )];
 }
 
@@ -101,8 +101,9 @@ async function postPendingCard(guild, { type, characterId = null, titleId = null
     const request = rows[0];
 
     const { rows: g } = await pool.query(`SELECT pending_channel_id, admin_channel_id FROM guilds WHERE guild_id = $1`, [guild.id]);
-    // staffRoom: post in the staff room (falls back to the approvals channel if no staff room is set)
-    const channelId = (staffRoom && g[0]?.admin_channel_id) || g[0]?.pending_channel_id;
+    // 4.3: ONE approval channel for everything players ask for (falls back to the staff room)
+    void staffRoom;
+    const channelId = g[0]?.pending_channel_id || g[0]?.admin_channel_id;
     if (!channelId) return request.id;
 
     try {

@@ -13,7 +13,7 @@ const slug = (s) => String(s).replace(/[^a-z0-9]+/gi, '-').toLowerCase();
  * picture and, underneath, who is in which match (the owners are pinged). Long lists spill into extra messages.
  * Returns [{ content, files, allowedMentions }].
  */
-async function buildCardMessages(guild, guildId, brand, { division = null, tapes = false, ping = true } = {}) {
+async function buildCardMessages(guild, guildId, brand, { division = null, tapes = false, ping = true, reportButton = true } = {}) {
     const drafts = await svc.filledDrafts(guildId, brand, division);
     if (!drafts.length) throw new UserError(division ? `There are no ${svc.divisionLabel(division)} matches on the ${svc.brandLabel(brand)} card yet.` : `The ${svc.brandLabel(brand)} card has no matches yet. Add some with \`/card add\` or \`/card view\` → 🧰 More tools → ⚡ Auto-build.`);
     const out = [];
@@ -34,6 +34,12 @@ async function buildCardMessages(guild, guildId, brand, { division = null, tapes
         const allowedMentions = ping ? { users: userIds } : { parse: [] };
         out.push({ content: chunks[0], files, allowedMentions });
         for (const extra of chunks.slice(1)) out.push({ content: extra, allowedMentions });
+        // 4.3: one 📝 Report your match button per division, under its last message
+        if (reportButton) {
+            const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+            out[out.length - 1].components = [new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId(`ui:rp:d:${draft.id}`).setLabel('📝 Report your match').setStyle(ButtonStyle.Success))];
+        }
     }
     return out;
 }

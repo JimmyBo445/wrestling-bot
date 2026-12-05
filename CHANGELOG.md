@@ -1,5 +1,57 @@
 # Changelog
 
+## 4.3.0 — The big cleanup: a bot that explains itself
+Every main screen got simpler, and each one now says what it's for (💡 tips). Nothing was taken away: every slash command still works.
+
+**🏠 Home (`/fnlw`)**
+- 4 big buttons: 🏆 Champions · 📅 This week's card · 📊 Results · 🙋 My wrestlers.
+- Everything else is in one **📂 More** menu, each option with an icon and a one-line description: Stats, Roster, Standings, Teams, Feuds, Tournaments, Contracts, Legacy, Catch me up, Lil Jimmy's office, Help.
+- Staff get one more button: 🛠 Staff.
+
+**🛠 Staff (`/staff`, new)**
+- 4 big buttons: 📥 Waiting on you (it turns red when something's waiting) · 📅 Build a card · 🏆 Titles · 👥 Teams.
+- Every other staff tool is in one **📂 More staff tools** menu: AI, newsletter, signups, channels, settings, records, backup, and the Start here post.
+- 🛠 Staff on Home, `/staff` and the old Admin panel all open this same screen.
+
+**📝 Report your match**
+- Each division on a posted card has a **📝 Report your match** button. It privately shows only *your* match there; anyone else is told that only the wrestlers in those matches can report them.
+- The form asks how they won (a menu), a screenshot (uploaded right in the form) and a short note. All three are optional, and the form says so.
+- **The first report counts.** The other player sees "already reported, waiting for staff" and can send staff a note, which shows on the report.
+
+**One approval channel**
+- New wrestlers, claims, switches, match requests, challenges and result reports all post in the approval channel, with ✅ Approve / ❌ Reject. If no approval channel is set, they go to the staff room.
+- ❌ Reject asks for a reason (optional). The player gets a DM with it.
+- Approved match requests and challenges now get a DM instead of a ping in the staff channel.
+- Missed one? 🛠 Staff → 📥 Waiting on you lists them all.
+
+**👋 Start here post**
+- Now 3 clear steps: 1️⃣ get your wrestler, 2️⃣ wait for staff, 3️⃣ sign up for shows.
+- **🗳 Sign up for a show** finds the open signup for you.
+- The everyday buttons are underneath, plus 🔄 Switch.
+- **New wrestler form:** only the name is required. Finisher, face/heel (a menu), bio and picture are optional, and the picture uploads right in the form.
+
+**🏆 Titles**
+- On any belt, staff see **🛠 Manage this belt**: fix history (edit or delete a reign, add an old one), interim, unify.
+- 🛠 Staff → 🏆 Titles lists every belt. The spreadsheet import is still in Backup & import.
+
+**👥 Teams**
+- Staff get **➕ New tag team** and **➕ New faction**: type the name, the wrestlers (one per line) and an optional storyline ("how they became a team"). `/team create` has a `storyline` option too.
+- **📖 Storyline** on each team to add or change it. It shows on the team's card.
+- **When a member of a champion team leaves,** staff choose: 🔁 keep the belts with a replacement (picked from a list), or 🚫 vacate.
+- Non-title tag matches can still be booked with two wrestlers who aren't a team; tag title matches still need a registered team.
+
+**🙋 Wrestler pages and My wrestlers**
+- Every wrestler page has **📋 At a glance**: record, titles, teams/factions, finisher, alignment, bio, picture, and **🕒 Recent matches**.
+- My wrestlers now lists **👥 My teams**.
+
+**❓ Help**
+- `/help` is now a **"How do I…?"** guide: short answers, and a menu that jumps straight to the screen.
+- Staff also see the staff questions.
+- `/help all:True` still lists every command, and `/help command:<name>` explains one.
+- Slash command descriptions were rewritten in plain words.
+
+- Database: teams and factions get a storyline; reports keep the other player's note (migration 040).
+
 ## 4.2.2 — Champions from before the bot
 - **Retains by pre-bot champions now count.** Reigns added from before the bot (imported or added by hand) only had a name, so when those champions retained, the bot thought the title changed hands and started a new reign in the history. Now it recognizes them by the team's name ("Usos" matches "The Usos"), by the wrestlers' names ("Jey Uso & Jimmy Uso"), or by the wrestlers saved on the reign. The retain adds a defense to the **original** reign and links that reign to the team, or to the wrestler for singles titles, from then on. Undo puts it all back.
 - Pre-bot champions also can't be named #1 contender for the title they hold.

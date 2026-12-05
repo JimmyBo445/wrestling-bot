@@ -18,23 +18,66 @@ const daysSince = (d) => Math.max(0, Math.floor((Date.now() - new Date(d).getTim
 
 // ------------------------------------------------------------------ home menu (/fnlw)
 
+// 4.3: Home = the Big 4 buttons, then one neat "More…" dropdown. Each dropdown option opens the same screen its
+// old button did (the value IS that button's id), so nothing behind it changed.
+const HOME_MORE = [
+    ['ui:h:stats', '📈', 'Stats', 'Look up any wrestler: record, history, head-to-head'],
+    ['ui:h:roster', '📋', 'Roster', 'Every wrestler, plus the Hall of Fame and injuries'],
+    ['ui:h:stand', '🏅', 'Standings & rankings', 'Leaderboards, division ladders, power rankings'],
+    ['ui:h:teams', '👥', 'Teams & factions', 'Every tag team and faction, and who\'s in them'],
+    ['ui:h:feuds', '🔥', 'Feuds', 'Rivalries: timeline and heat meter'],
+    ['ui:h:tourn', '🏟', 'Tournaments', 'Brackets and who\'s still in'],
+    ['ui:h:contract', '📝', 'Contracts', 'Who\'s signed, free agents and earnings (just for fun)'],
+    ['ui:h:legacy', '🎖', 'Legacy & Hall of Fame', 'MITB, Rumble, MVP, awards and legends'],
+    ['ui:cu:h', '🗞', 'Catch me up', 'What happened while you were away'],
+    ['ui:mb:o', '🏢', 'Lil Jimmy\'s office', 'Ask the GM a question, or tip the Dirtsheets'],
+    ['ui:h:help', '❓', 'Help', 'How do I…? Short answers with a button to go there']
+];
+const STAFF_MORE = [
+    ['ui:ai:h', '🤖', 'AI & Lil Jimmy', 'Posts, interviews, rumors, Dirtsheets, settings'],
+    ['ui:ad:nl', '📰', 'Newsletter', 'Add lines, preview and post the weekly newsletter'],
+    ['ui:bk:h', '🗳', 'Show signups', 'Open signups and see who\'s available'],
+    ['ui:h:watch', '⏱', 'Title watch', 'Champions who haven\'t defended in a while'],
+    ['ui:ch:h', '📺', 'Channels', 'Which channel the bot posts what in'],
+    ['ui:ad:ru', '📜', 'Rules', 'Booking rules: how often wrestlers can be booked, limits'],
+    ['ui:ad:sr', '👮', 'Staff role', 'Which role counts as staff'],
+    ['ui:ad:hi', '🏆', 'History channel', 'Where title changes are announced'],
+    ['ui:ad:st', '⚙️', 'All settings', 'Every setting in one place'],
+    ['ui:mp:h', '📌', 'Start here post', 'The sticky post new players use'],
+    ['ui:ad:rp', '📊', 'Staff report', 'Idle wrestlers, thin divisions, stale titles'],
+    ['ui:ad:ma', '🏅', 'Monthly awards', 'Wrestler, match and team of the month'],
+    ['ui:ad:au', '📒', 'Audit log', 'Who changed what, and when'],
+    ['ui:us:7', '📈', 'Bot usage', 'Which buttons and commands people use'],
+    ['ui:ad:dt', '💾', 'Backup & import', 'Download a backup, import a spreadsheet']
+];
+const GO_LISTS = { home: HOME_MORE, staff: STAFF_MORE };
+
+function moreMenu(list, id, placeholder) {
+    return row(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(placeholder)
+        .addOptions(list.map(([value, emoji, label, description]) => ({ value, emoji, label, description: clip(description, 100) }))));
+}
+
+/** 💡 a short line on top of a screen saying what it's for */
+function tip(text) { return `💡 _${text}_`; }
+
 function homePayload(interaction, serverName) {
     const admin = isAdmin(interaction);
-    // 4.1: grouped rows: 🗓 shows · 🙋 you · 🏟 the league
-    const embed = new EmbedBuilder().setColor(0xC0392B).setTitle(`${serverName || 'FNLW'} · Home`)
+    const embed = new EmbedBuilder().setColor(0xC0392B).setTitle(`🏠 ${serverName || 'FNLW'} · Home`)
         .setDescription([
-            'Tap a button. Everything here is private: only you see it.',
+            tip('Only you can see this menu, so tap anything.'),
             '',
-            '🗓 **Shows** (row 1): 🏆 Champions · 📅 Next Show · 📰 Results · 🗞 Catch me up · 🏟 Tournaments',
-            '🙋 **You** (row 2): 🙋 My Wrestlers (edit, 📱 post, switch) · 🏢 Lil Jimmy\'s office (ask the GM, tip the Dirtsheets) · 📝 Contracts · 🎖 Legacy · ❓ Help',
-            '🏟 **The league** (row 3): 📋 Roster (plus Hall of Fame and injuries) · 📈 Standings · 📊 Stats · 👥 Teams & Factions · 🔥 Feuds',
-            admin ? '\n🛠 **Staff** (row 4): approvals, cards, AI, settings, everything staff.' : null
+            '🏆 **Champions**: who holds every title',
+            '📅 **This week\'s card**: what\'s booked next',
+            '📊 **Results**: what happened lately',
+            '🙋 **My wrestlers**: edit yours, report a result, your matches',
+            '',
+            '📂 **Everything else** is in the menu under the buttons.',
+            admin ? '\n🛠 **Staff**: approvals, cards, titles, teams and settings.' : null
         ].filter((x) => x !== null).join('\n'));
-    const P = ButtonStyle.Primary, G = ButtonStyle.Success, S = ButtonStyle.Secondary;
+    const P = ButtonStyle.Primary;
     const rows = [
-        row(btn('ui:h:champs', '🏆 Champions', P), btn('ui:h:show', '📅 Next Show', P), btn('ui:h:results', '📰 Results', P), btn('ui:cu:h', '🗞 Catch me up', P), btn('ui:h:tourn', '🏟 Tournaments', P)),
-        row(btn('ui:h:mine', '🙋 My Wrestlers', G), btn('ui:mb:o', '🏢 Lil Jimmy\'s office', G), btn('ui:h:contract', '📝 Contracts', G), btn('ui:h:legacy', '🎖 Legacy', G), btn('ui:h:help', '❓ Help', G)),
-        row(btn('ui:h:roster', '📋 Roster', S), btn('ui:h:stand', '📈 Standings', S), btn('ui:h:stats', '📊 Stats', S), btn('ui:h:teams', '👥 Teams & Factions', S), btn('ui:h:feuds', '🔥 Feuds', S))
+        row(btn('ui:h:champs', '🏆 Champions', P), btn('ui:h:show', '📅 This week\'s card', P), btn('ui:h:results', '📊 Results', P), btn('ui:h:mine', '🙋 My wrestlers', ButtonStyle.Success)),
+        moreMenu(HOME_MORE, 'ui:go:home', '📂 More: stats, roster, teams, standings…')
     ];
     if (admin) rows.push(row(btn('ui:h:staff', '🛠 Staff', ButtonStyle.Danger)));
     return { embeds: [embed], components: rows, allowedMentions: NOPING };
@@ -110,48 +153,91 @@ async function resultsPayload(guildId) {
 }
 
 /** 4.1: the one staff hub (Staff Tools and the Admin panel merged). Grouped rows; the first row is what's waiting on you. */
-async function staffPayload(interaction) {
-    const guildId = interaction.guildId;
+/** How many things wait on staff: { approvals, reported, unfinished, total } */
+async function waitingCounts(guildId) {
     const { rows: p } = await pool.query(`SELECT COUNT(*)::int AS n FROM pending_requests WHERE guild_id = $1 AND status = 'pending'`, [guildId]);
-    const { rows: g } = await pool.query(`SELECT tz, staff_role_id FROM guilds WHERE guild_id = $1`, [guildId]);
+    const { rows: g } = await pool.query(`SELECT tz FROM guilds WHERE guild_id = $1`, [guildId]);
     const reported = await require('./reports').pendingCount(guildId);
     const unfinished = (await require('../utils/unfinished').listUnfinished(guildId, require('../utils/titleWatch').localNow(g[0]?.tz).date)).length;
-    const waiting = p[0].n + reported + unfinished;
-    const P = ButtonStyle.Primary, D = ButtonStyle.Danger, S = ButtonStyle.Secondary, G = ButtonStyle.Success;
+    return { approvals: p[0].n, reported, unfinished, total: p[0].n + reported + unfinished };
+}
+
+// 4.3: the Staff hub = 4 big buttons for the everyday jobs, then a dropdown with every other staff tool.
+async function staffPayload(interaction) {
+    const guildId = interaction.guildId;
+    const w = await waitingCounts(guildId);
+    const { rows: g } = await pool.query(`SELECT tz, staff_role_id FROM guilds WHERE guild_id = $1`, [guildId]);
     const embed = new EmbedBuilder().setColor(0x2ECC71).setTitle('🛠 Staff').setDescription([
-        waiting ? `📥 **Waiting on you:** ${p[0].n} approval${p[0].n === 1 ? '' : 's'} · ${reported} reported result${reported === 1 ? '' : 's'} · ${unfinished} unfinished match${unfinished === 1 ? '' : 'es'}` : '✅ **Nothing waiting on you.**',
+        tip('Only staff see this. The everyday jobs are the buttons; every other tool is in the menu.'),
         '',
-        '📥 **Row 1, today:** approvals, reported results, unfinished matches, signups, title watch',
-        '📋 **Row 2, shows & content:** the three cards, 🤖 AI & Lil Jimmy, 📰 newsletter',
-        '⚙️ **Row 3, settings:** channels, rules, staff role, history channel, all settings',
-        '📊 **Row 4, records & tools:** staff report, monthly awards, audit log, bot usage, backup',
+        w.total ? `📥 **Waiting on you: ${w.total}** (${w.approvals} approval${w.approvals === 1 ? '' : 's'} · ${w.reported} reported result${w.reported === 1 ? '' : 's'} · ${w.unfinished} unfinished match${w.unfinished === 1 ? '' : 'es'})` : '✅ **Nothing is waiting on you.**',
+        '📅 **Build a card**: RAW, SmackDown and LuchaDerpy',
+        '🏆 **Titles**: pick a belt to change the champion, fix its history, vacate or set a #1 contender',
+        '👥 **Teams**: make, change and break up tag teams and factions',
         '',
-        `👮 Staff role: ${g[0]?.staff_role_id ? `<@&${g[0].staff_role_id}>` : 'not set (only Manage Server)'} · 🕒 ${g[0]?.tz || 'UTC'}`,
-        '_Also: `/title manage` for belts · `/legacy` for accolades · `/match log` · 🛠 Staff on any wrestler (`/whois`)_'
+        `👮 Staff role: ${g[0]?.staff_role_id ? `<@&${g[0].staff_role_id}>` : 'not set (only Manage Server)'} · 🕒 ${g[0]?.tz || 'UTC'}`
     ].join('\n'));
     return {
         embeds: [embed],
         components: [
-            row(btn('ui:h:pending', `📥 Approvals (${p[0].n})`, p[0].n ? P : S, p[0].n === 0),
-                btn('ui:rr:list', `📝 Reported (${reported})`, reported ? D : S), btn('ui:uf:h', `⏳ Unfinished (${unfinished})`, unfinished ? D : S),
-                btn('ui:bk:h', '📝 Signups'), btn('ui:h:watch', '⏱ Title watch')),
-            row(btn('ui:h:card:raw', '🟥 RAW card'), btn('ui:h:card:smackdown', '🟦 SmackDown card'), btn('ui:h:card:luchaderpy', '🟣 LuchaDerpy card'),
-                btn('ui:ai:h', '🤖 AI & Lil Jimmy', G), btn('ui:ad:nl', '📰 Newsletter')),
-            row(btn('ui:ch:h', '📺 Channels'), btn('ui:ad:ru', '📜 Rules'), btn('ui:ad:sr', '👮 Staff role'), btn('ui:ad:hi', '🏆 History channel'), btn('ui:ad:st', '⚙️ All settings')),
-            row(btn('ui:ad:rp', '📊 Staff report'), btn('ui:ad:ma', '🏅 Monthly awards'), btn('ui:ad:au', '📒 Audit log'), btn('ui:us:7', '📈 Bot usage'), btn('ui:ad:dt', '💾 Backup & import')),
-            row(btn('ui:mp:h', '📌 Menu post'), btn('ui:h:home', '🏠 Home'))
+            row(btn('ui:h:wait', `📥 Waiting on you${w.total ? ` (${w.total})` : ''}`, w.total ? ButtonStyle.Danger : ButtonStyle.Secondary),
+                btn('ui:h:cards', '📅 Build a card', ButtonStyle.Primary), btn('ui:h:titles', '🏆 Titles', ButtonStyle.Primary), btn('ui:h:teams', '👥 Teams', ButtonStyle.Primary)),
+            moreMenu(STAFF_MORE, 'ui:go:staff', '📂 More staff tools: AI, newsletter, settings, records…'),
+            row(btn('ui:h:home', '🏠 Home'))
+        ],
+        allowedMentions: NOPING
+    };
+}
+
+/** 📥 Waiting on you: every queue, red when something's in it. */
+async function waitingPayload(interaction) {
+    const w = await waitingCounts(interaction.guildId);
+    const S = ButtonStyle.Secondary, D = ButtonStyle.Danger;
+    const embed = new EmbedBuilder().setColor(w.total ? 0xE74C3C : 0x2ECC71).setTitle('📥 Waiting on you').setDescription([
+        tip('Each button opens one list. Red = something is waiting.'),
+        '',
+        `📥 **Approvals: ${w.approvals}**: new wrestlers, claims, switches, match requests, contender challenges`,
+        `📝 **Reported results: ${w.reported}**: results players reported from the card`,
+        `⏳ **Unfinished: ${w.unfinished}**: card matches from past shows with no result yet`,
+        '',
+        '_The same requests are also posted in the approval channel, so you can approve them there too._'
+    ].join('\n'));
+    return {
+        embeds: [embed],
+        components: [
+            row(btn('ui:h:pending', `📥 Approvals (${w.approvals})`, w.approvals ? D : S), btn('ui:rr:list', `📝 Reported (${w.reported})`, w.reported ? D : S), btn('ui:uf:h', `⏳ Unfinished (${w.unfinished})`, w.unfinished ? D : S)),
+            row(btn('ui:h:staff', '◀ Staff'), btn('ui:h:home', '🏠 Home'))
+        ]
+    };
+}
+
+/** 📅 Build a card: pick the show. */
+function cardsPayload() {
+    const embed = new EmbedBuilder().setColor(0x9B59B6).setTitle('📅 Build a card').setDescription([
+        tip('Pick a show. You add matches, post the card, then record results from the same screen.'),
+        '',
+        '🟥 **RAW** · 🟦 **SmackDown** · 🟣 **LuchaDerpy**',
+        '',
+        '_Players say who\'s available with 🗳 Show signups._'
+    ].join('\n'));
+    return {
+        embeds: [embed],
+        components: [
+            row(btn('ui:h:card:raw', '🟥 RAW', ButtonStyle.Primary), btn('ui:h:card:smackdown', '🟦 SmackDown', ButtonStyle.Primary), btn('ui:h:card:luchaderpy', '🟣 LuchaDerpy', ButtonStyle.Primary), btn('ui:bk:h', '🗳 Show signups')),
+            row(btn('ui:h:staff', '◀ Staff'), btn('ui:h:home', '🏠 Home'))
         ]
     };
 }
 
 async function handleHome(interaction, section, arg) {
     const guildId = interaction.guildId;
-    const staffOnly = ['staff', 'pending', 'card', 'watch'];
+    const staffOnly = ['staff', 'pending', 'card', 'watch', 'wait', 'cards', 'titles'];
     if (staffOnly.includes(section) && !isAdmin(interaction)) return respond(interaction, { content: 'Only admins and staff can use that.', flags: EPHEMERAL });
     // these open the normal staff screens privately
     if (section === 'pending') return command(interaction, 'admin').execute(privately(interaction, 'pending'));
     if (section === 'card') return command(interaction, 'card').execute(privately(interaction, 'view', { brand: arg }));
     if (section === 'watch') return command(interaction, 'title').execute(privately(interaction, 'watch'));
+    if (section === 'titles') return require('./screens').titleHome(interaction); // 4.3: 🛠 Staff → 🏆 Titles
     // 3.1 sections live in hub.js
     if (require('./hub').SECTIONS.includes(section)) return require('./hub').openSection(interaction, section);
 
@@ -164,8 +250,17 @@ async function handleHome(interaction, section, arg) {
     else if (section === 'mine') payload = await whoisPayload(interaction, { ownerId: interaction.user.id, mine: true });
     else if (section === 'help') payload = helpPayload(interaction, 'start');
     else if (section === 'staff') payload = await staffPayload(interaction);
+    else if (section === 'wait') payload = await waitingPayload(interaction);
+    else if (section === 'cards') payload = cardsPayload();
     else throw new UserError('That button is from an older version. Run `/fnlw` again.');
-    if (section !== 'home' && section !== 'staff') {
+    const TIPS = { // 4.3
+        champs: 'Pick a title from the menu to see its belt, history and #1 contender.',
+        show: 'What\'s booked on the next shows. ✅ = already happened · 🏆 = title match.',
+        results: 'The latest results. Pick one for the full match.',
+        roster: 'Every wrestler. Switch division with the buttons, or flip pages.'
+    };
+    if (TIPS[section]) payload.content = [`💡 _${TIPS[section]}_`, payload.content].filter(Boolean).join('\n');
+    if (!['home', 'staff', 'wait', 'cards'].includes(section)) {
         const comps = payload.components || [];
         // 4.1: full screens keep 🏠 Home by tucking it into the last row when there's room
         const last = comps[comps.length - 1];
@@ -197,6 +292,40 @@ async function rosterListPayload(guildId, { division = 'all', sort = 'wrestler',
 
 // ------------------------------------------------------------------ /whois
 
+/**
+ * 4.3: a wrestler "at a glance": record, titles, teams/factions, recent matches, bio, finisher and picture.
+ */
+async function addGlance(embed, guildId, c) {
+    const { characterSummary } = require('../utils/statsQueries');
+    const s = await characterSummary(c.id, null, c.owner_id || null);
+    const [titles, teams] = await Promise.all([currentTitles(guildId), activeTeams(guildId)]);
+    const { rows: facs } = await pool.query(
+        `SELECT f.name FROM faction_members fm JOIN factions f ON f.id = fm.faction_id WHERE fm.character_id = $1 AND fm.left_at IS NULL AND f.status = 'active' ORDER BY f.name`, [c.id]);
+    const recent = s.timeline.slice(-3).reverse();
+    let recentLines = [];
+    if (recent.length) {
+        const { rows: opp } = await pool.query(
+            `SELECT mp.match_id, string_agg(oc.name, ' & ' ORDER BY oc.name) AS names FROM match_participants mp JOIN characters oc ON oc.id = mp.character_id
+             WHERE mp.match_id = ANY($1::bigint[]) AND mp.character_id <> $2 GROUP BY mp.match_id`, [recent.map((r) => r.match_id), c.id]);
+        const by = new Map(opp.map((o) => [String(o.match_id), o.names]));
+        const icon = { W: '✅ Won', L: '❌ Lost', D: '➖ Draw', NC: '➖ No contest' };
+        recentLines = recent.map((r) => `${icon[r.result] || r.result}${by.get(String(r.match_id)) ? ` vs ${by.get(String(r.match_id))}` : ''}${r.is_title_match ? ' 🏆' : ''}`);
+    }
+    const belts = titles.get(String(c.id));
+    const groups = [...(teams.get(String(c.id)) || []), ...facs.map((f) => f.name)];
+    const lines = [
+        `**Record:** ${s.wins}-${s.losses}${s.draws ? `-${s.draws}` : ''}${s.total ? ` (${Math.round(s.winPct)}% wins)` : ''}`,
+        `**Titles:** ${belts ? `🏆 ${belts.join(', ')}` : 'none right now'}`,
+        `**Part of:** ${groups.length ? groups.join(', ') : 'no team or faction'}`,
+        c.finisher ? `**Finisher:** ${c.finisher}` : null,
+        c.alignment ? `**Alignment:** ${c.alignment}` : null,
+        c.bio ? `**Bio:** ${clip(c.bio, 300)}` : null
+    ].filter(Boolean);
+    embed.addFields({ name: '📋 At a glance', value: clip(lines.join('\n'), 1024) });
+    if (recentLines.length) embed.addFields({ name: '🕒 Recent matches', value: clip(recentLines.join('\n'), 1024) });
+    if (/^https?:\/\//.test(c.image_url || '')) embed.setThumbnail(c.image_url);
+}
+
 /** The /whois card: who plays a wrestler (or a player's list), with buttons to dig in. */
 async function whoisPayload(interaction, { ownerId = null, characterId = null, mine = false, actions = true } = {}) {
     const { requireCharacter } = require('../utils/characterUtils');
@@ -223,8 +352,11 @@ async function whoisPayload(interaction, { ownerId = null, characterId = null, m
     chars.sort((a, b) => (a.status === 'retired') - (b.status === 'retired'));
     const name = (await getDisplayNames(interaction.guild, [ownerId])).get(ownerId) || 'that player';
     const embed = new EmbedBuilder().setColor(0xC0392B);
-    if (picked) embed.setTitle(`Who is ${picked.name}?`).setDescription(`**${picked.name}** is played by <@${ownerId}> (${name}).`);
-    else if (mine) embed.setTitle('🙋 My Wrestlers').setDescription(chars.length ? `You play **${chars.length}** wrestler${chars.length === 1 ? '' : 's'}.` : 'You don\'t have any wrestlers yet. Submit one with `/character submit`.');
+    if (picked) {
+        embed.setTitle(`${picked.name}`).setDescription(`💡 _Played by <@${ownerId}> (${name}). Buttons below: profile card, full stats, title history._`);
+        await addGlance(embed, guildId, picked);
+    }
+    else if (mine) embed.setTitle('🙋 My wrestlers').setDescription(chars.length ? `💡 _Pick a wrestler below to edit them, see their card and stats, or report a result._\n\nYou play **${chars.length}** wrestler${chars.length === 1 ? '' : 's'}.` : '💡 _You don\'t have a wrestler yet._ Find the **Start here** post and press 🙋 **Request a character** or 🆕 **Make a custom wrestler**. You can also use `/character submit`.');
     else embed.setTitle(`${name}'s wrestlers`).setDescription(chars.length ? `<@${ownerId}> plays **${chars.length}** wrestler${chars.length === 1 ? '' : 's'}.` : `<@${ownerId}> doesn't have any wrestlers yet.`);
 
     if (chars.length) {
@@ -247,6 +379,18 @@ async function whoisPayload(interaction, { ownerId = null, characterId = null, m
         const owed = await U.unfinishedFor(guildId, require('../utils/titleWatch').localNow(tzr[0]?.tz).date, interaction.user.id);
         if (owed.length) embed.addFields({ name: `⏳ You have ${owed.length} unfinished match${owed.length === 1 ? '' : 'es'}`, value: clip(`${owed.map((m) => U.matchLine(m)).join('\n')}\nPlay ${owed.length === 1 ? 'it' : 'them'}, then tap **📝 Report a result** below.`, 1024) });
         reportable = (await require('./reports').reportable(guildId, interaction.user.id)).length;
+        // 4.3: My teams
+        if (chars.length) {
+            const ids = chars.map((c) => String(c.id));
+            const { rows: groups } = await pool.query(
+                `SELECT '👥' AS icon, t.name, string_agg(c.name, ', ') AS mine FROM team_members tm JOIN teams t ON t.id = tm.team_id JOIN characters c ON c.id = tm.character_id
+                 WHERE tm.character_id = ANY($1::bigint[]) AND tm.left_at IS NULL AND t.status = 'active' GROUP BY t.name
+                 UNION ALL
+                 SELECT '🛡', f.name, string_agg(c.name, ', ') FROM faction_members fm JOIN factions f ON f.id = fm.faction_id JOIN characters c ON c.id = fm.character_id
+                 WHERE fm.character_id = ANY($1::bigint[]) AND fm.left_at IS NULL AND f.status = 'active' GROUP BY f.name
+                 ORDER BY 2`, [ids]);
+            embed.addFields({ name: '👥 My teams', value: clip(groups.length ? groups.map((g) => `${g.icon} **${g.name}** (${g.mine})`).join('\n') + '\n_Open 📂 More → 👥 Teams & factions for their cards. Staff make and change teams._' : '_None yet. Staff make tag teams and factions; ask them if you want one._', 1024) });
+        }
     }
     embed.setFooter({ text: 'Record is with this player · pick a wrestler below for their card, stats and titles' });
 
@@ -354,14 +498,40 @@ const HELP = {
         '**Everything else:** `/admin panel` → 📺 Channels · 📜 Rules · 👮 Staff role · 🏆 History channel · 📰 Newsletter · 📊 Staff report · 🏅 Monthly awards · 📒 Audit log · 💾 Backups. Spreadsheet import: `/admin data`.'] }
 };
 
-function helpPayload(interaction, cat = 'start') {
+// 4.3: Help = "How do I…?" with a short answer each, and a menu that jumps straight to the right screen.
+const HOW_MEMBER = [
+    ['ui:rq:h:mw', '🙋', 'get a wrestler?', 'Start here post → 🙋 Request a character (one nobody plays) or 🆕 Make a custom wrestler. Staff approve it and you get a DM.'],
+    ['ui:rp:h', '📝', 'report my match?', 'Press 📝 Report your match under the card (or here). Pick your match, who won and how. A screenshot and note are optional. Staff approve it.'],
+    ['ui:mp:su', '🗳', 'sign up for a show?', 'When signups are open, press ✋ Sign up on the signup post (or here).'],
+    ['ui:h:mine', '✏️', 'edit my wrestler?', '🙋 My wrestlers → pick them → ✏️ Edit: name, finisher, bio, picture and story.'],
+    ['ui:h:show', '📅', 'see this week\'s card?', '🏠 Home → 📅 This week\'s card.'],
+    ['ui:h:champs', '🏆', 'see the champions or ask for a title shot?', '🏠 Home → 🏆 Champions → pick a belt → ⚔️ Challenge for it.'],
+    ['ui:h:stats', '📈', 'look up stats?', '🏠 Home → 📂 More → 📈 Stats → pick any wrestler.'],
+    ['ui:h:teams', '👥', 'see tag teams and factions?', '🏠 Home → 📂 More → 👥 Teams & factions. Staff make the teams.'],
+    ['ui:mr:h', '📨', 'check what I asked staff for?', '📨 My requests shows everything still waiting, and you can cancel it.']
+];
+const HOW_STAFF = [
+    ['ui:h:wait', '📥', 'approve wrestlers, results and requests?', 'They post in the approval channel with ✅ / ❌. Missed one? 🛠 Staff → 📥 Waiting on you.'],
+    ['ui:h:cards', '📅', 'build and post a card?', '🛠 Staff → 📅 Build a card → pick the show → add matches → post. Record results from the same screen.'],
+    ['ui:h:titles', '🏆', 'change a champion or fix title history?', '🛠 Staff → 🏆 Titles → pick a belt: log a title match, vacate, set a #1 contender, or fix/add/delete a reign.'],
+    ['ui:h:teams', '👥', 'make or change a team?', '🛠 Staff → 👥 Teams → ➕ New tag team / faction, or open one to add/remove members, rename or add a storyline.'],
+    ['ui:ai:h', '🤖', 'use the AI?', '/liljimmy in its channel can do anything the bot can (you confirm with ✅). More AI tools: 🛠 Staff → 📂 More → 🤖 AI & Lil Jimmy.']
+];
+GO_LISTS.help = [...HOW_MEMBER, ...HOW_STAFF].map(([v, e, q, a]) => [v, e, q, a]);
+
+function helpPayload(interaction) {
     const admin = isAdmin(interaction);
-    const key = HELP[cat] && (!HELP[cat].staff || admin) ? cat : 'start';
-    const h = HELP[key];
-    const embed = new EmbedBuilder().setColor(0xC0392B).setTitle(`${h.emoji} Help: ${h.label}`).setDescription(h.text.join('\n'))
-        .setFooter({ text: 'Pick a topic below · /help command:<name> lists every part of one command' });
-    const menu = new StringSelectMenuBuilder().setCustomId('ui:help').setPlaceholder('Pick a help topic')
-        .addOptions(Object.entries(HELP).filter(([, v]) => !v.staff || admin).map(([k, v]) => ({ label: v.label, value: k, emoji: v.emoji, default: k === key })));
+    const list = admin ? [...HOW_MEMBER, ...HOW_STAFF] : HOW_MEMBER;
+    const embed = new EmbedBuilder().setColor(0xC0392B).setTitle('❓ How do I…').setDescription([
+        '💡 _Pick a question in the menu to go straight there._',
+        '',
+        ...HOW_MEMBER.map(([, e, q, a]) => `${e} **…${q}**\n${a}`),
+        ...(admin ? ['', '🛠 **Staff**', ...HOW_STAFF.map(([, e, q, a]) => `${e} **…${q}**\n${a}`)] : [])
+    ].join('\n').slice(0, 4000))
+        .setFooter({ text: 'Everything is in /fnlw. Prefer commands? /help command:<name> explains one.' });
+    const seen = new Set(); // Discord refuses a menu with the same value twice (two questions can lead to one screen)
+    const menu = new StringSelectMenuBuilder().setCustomId('ui:go:help').setPlaceholder('❓ How do I…?')
+        .addOptions(list.filter(([value]) => !seen.has(value) && seen.add(value)).map(([value, emoji, q]) => ({ value, emoji, label: clip(`How do I ${q}`, 100) })));
     return { embeds: [embed], components: [row(menu)] };
 }
 const helpMenuRow = (interaction) => helpPayload(interaction).components[0];
@@ -374,6 +544,15 @@ async function handle(interaction) {
     const kind = parts[1];
 
     if (kind === 'h') return handleHome(interaction, parts[2], parts[3]);
+    if (kind === 'go') {
+        // 4.3: a "More…" dropdown → open the screen that option stands for, exactly like its button
+        const list = GO_LISTS[parts[2]];
+        const to = interaction.values?.[0];
+        if (!list || !list.some(([v]) => v === to)) throw new UserError('That menu is from an older version. Run `/fnlw` again.');
+        if (parts[2] === 'staff' && !isAdmin(interaction)) return respond(interaction, { content: 'Only admins and staff can use that.', flags: EPHEMERAL });
+        Object.defineProperty(interaction, 'customId', { value: to, configurable: true, writable: true });
+        return handle(interaction);
+    }
 
     if (kind === 'l') {
         const [, , division, sort, page, x] = parts;

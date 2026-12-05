@@ -11,7 +11,7 @@ const { UserError } = require('./errors');
 const als = new AsyncLocalStorage();
 const clip = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const MAX_PATH = 15;
-const STARTS = { 'ui:h:home': '🏠 Home', 'ui:h:staff': '🛠 Staff hub', 'ui:ai:h': '🤖 AI & Lil Jimmy', 'ui:h:mine': '🙋 My Wrestlers' };
+const STARTS = { 'ui:h:home': '🏠 Home', 'ui:h:staff': '🛠 Staff hub', 'ui:h:wait': '📥 Waiting on you', 'ui:h:titles': '🏆 Titles (staff)', 'ui:h:teams': '👥 Teams', 'ui:h:cards': '📅 Build a card', 'ui:ai:h': '🤖 AI & Lil Jimmy', 'ui:h:mine': '🙋 My Wrestlers' };
 const FORBIDDEN = /^ui:la:/; // its own ✅ buttons: never pressed by the AI
 
 // ----------------------------------------------------------------------------- preview mode plumbing

@@ -94,8 +94,8 @@ const allText = (i) => i.responses.map((r) => r.p?.content || '').join('\n') + t
         const before = sent.length;
         i = await click(`signup:claimgo:${sid}:${L1}`, priv(P('u3')));
         assert.match(allText(i), /Request sent/);
-        const post = sent.slice(before).find((x) => x.channelId === 'staffch');
-        assert.ok(post, 'posted in the staff room');
+        const post = sent.slice(before).find((x) => x.channelId === 'pendch'); // 4.3: one approval channel for everything
+        assert.ok(post, 'posted in the approval channel');
         assert.match(post.payload.embeds[0].data.title, /Claim a Wrestler/);
         assert.match(post.payload.embeds[0].data.description, /<@u3> wants to take over \*\*Lost Legend\*\*/);
         i = await click(`signup:claimgo:${sid}:${L1}`, priv(P('u3')));
@@ -115,7 +115,10 @@ const allText = (i) => i.responses.map((r) => r.p?.content || '').join('\n') + t
         assert.match(allText(i), /already has a player now/);
         assert.strictEqual((await q(`select status from pending_requests where id=$1`, [reqs[1].id]))[0].status, 'pending');
         i = await click(`pending_deny_${reqs[1].id}`, ADM);
+        assert.ok(modalOf(i), '4.3: ❌ Reject asks for a reason first');
+        i = await click(`pending_denyr_${reqs[1].id}`, { ...ADM, fields: { reason: 'Someone already has him' } });
         assert.ok(dms.some((d) => d.id === 'u4' && /denied/.test(d.content)));
+        assert.ok(dms.some((d) => d.id === 'u4' && /Someone already has him/.test(d.content)), 'the reason is sent too');
     });
     await t('at the wrestler limit: buttons still show, with a note; requests are refused', async () => {
         for (let n = 0; n < 4; n++) await f.makeChar(G, 'u5', `Full ${n}`, 'mens');

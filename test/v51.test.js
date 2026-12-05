@@ -40,7 +40,7 @@ const btnIds = (payload) => (payload.components || []).flatMap((r) => (r.toJSON 
         const post = sent.slice(before).find((m) => m.channelId === 'startch');
         assert.ok(post);
         const b = btnIds(post.payload);
-        for (const x of ['ui:mk:h:mp', 'ui:h:mine:mp', 'ui:rp:h:mp', 'ui:mr:h:mp', 'ui:h:champs:mp', 'ui:h:show:mp', 'ui:h:results:mp', 'ui:h:roster:mp', 'ui:h:stats:mp', 'ui:h:stand:mp', 'ui:h:legacy:mp', 'ui:h:help:mp']) assert.ok(b.includes(x), x);
+        for (const x of ['ui:rq:h:mw:mp', 'ui:mk:h:mp', 'ui:mr:h:mp', 'ui:mp:su:mp', 'ui:h:mine:mp', 'ui:rp:h:mp', 'ui:h:champs:mp', 'ui:h:show:mp', 'ui:h:home:mp', 'ui:sw:h:mw:mp']) assert.ok(b.includes(x), x);
         const g = (await q(`select menu_channel_id, menu_message_id from guilds where guild_id=$1`, [G]))[0];
         assert.strictEqual(g.menu_channel_id, 'startch');
         assert.strictEqual(g.menu_message_id, post.id);

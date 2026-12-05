@@ -132,7 +132,7 @@ module.exports = {
             const team = await requireTeam(guildId, interaction.options.getString('team'), { active: false });
             await interaction.deferReply();
             const buffer = await renderTeamCard(await buildTeamData(interaction.guild, team));
-            return interaction.editReply({ files: [new AttachmentBuilder(buffer, { name: 'team.png' })] });
+            return interaction.editReply({ content: team.storyline ? `📖 **How they got together:** ${team.storyline}` : undefined, files: [new AttachmentBuilder(buffer, { name: 'team.png' })], allowedMentions: { parse: [] } });
         }
 
         requireAdmin(interaction, 'change teams');

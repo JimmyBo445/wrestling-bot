@@ -15,7 +15,7 @@ const signupsPanel = {
 
 module.exports = makeUmbrella({
     name: 'booking',
-    description: 'Ask for a match, and show signups',
+    description: '📨 Ask staff for a match, or see show signups',
     parts: [part(matchmaking, 'request'), signupsPanel],
     hidden: [
         ...matchmaking, ...signup,

@@ -37,7 +37,7 @@ const eph = (i) => i.ephemeral === true || i.responses.some((r) => (Number(r.p?.
         assert.deepStrictEqual(opts('tournament'), ['create', 'view']);
         assert.deepStrictEqual(opts('match'), ['log', 'report']);
         assert.deepStrictEqual(opts('title'), ['manage', 'belt-image']);
-        assert.strictEqual(require('../src/registerCommands').loadCommandData().length, 19); // 4.0: /liljimmy
+        assert.strictEqual(require('../src/registerCommands').loadCommandData().length, 20); // 4.3: /staff
     });
 
     // ---------------- /stats ----------------

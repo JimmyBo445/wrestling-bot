@@ -37,8 +37,10 @@ const subs = (name) => (require('./mock').client.commands.get(name).data.toJSON(
     await t('/admin panel: staff get every tool as buttons, pending first; players are refused', async () => {
         const i = await run('admin', 'panel', {}, ADM);
         const list = ids(i);
-        assert.strictEqual(list[0], 'ui:h:pending');
-        for (const x of ['ui:ch:h', 'ui:ad:ru', 'ui:ad:sr', 'ui:ad:hi', 'ui:ad:nl', 'ui:ad:rp', 'ui:ad:ma', 'ui:ad:au', 'ui:ad:st', 'ui:ad:dt', 'ui:uf:h', 'ui:rr:list']) assert.ok(list.includes(x), x);
+        assert.strictEqual(list[0], 'ui:h:wait'); // 4.3: 📥 Waiting on you first, the rest in the dropdown
+        for (const x of ['ui:ch:h', 'ui:ad:ru', 'ui:ad:sr', 'ui:ad:hi', 'ui:ad:nl', 'ui:ad:rp', 'ui:ad:ma', 'ui:ad:au', 'ui:ad:st', 'ui:ad:dt']) assert.ok(list.includes(x), x);
+        const w = ids(await click('ui:h:wait', { ...ADM, private: true }));
+        for (const x of ['ui:h:pending', 'ui:uf:h', 'ui:rr:list']) assert.ok(w.includes(x), x);
         const p = await click('ui:ad:h', P('u1'));
         assert.match(text(p), /Only admins|only admins|staff/i);
         assert.ok(!ids(p).includes('ui:ad:ru'));

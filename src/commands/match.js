@@ -44,7 +44,7 @@ function buildLogSubcommand(sub, key, config) {
 
 const data = new SlashCommandBuilder()
     .setName('match')
-    .setDescription('Match results: players report theirs, staff log, edit and undo')
+    .setDescription('📝 Results: report your match (players) · log, edit or undo one (staff)')
     .setDMPermission(false);
 // 3.7: /match is visible to everyone so players can use /match report. Every other subcommand is
 // [Admin] and still checks for admin / staff role before doing anything.

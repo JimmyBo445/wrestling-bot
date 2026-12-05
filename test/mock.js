@@ -54,7 +54,12 @@ function makeInteraction({ kind = 'command', commandName, sub = null, group = nu
         isChatInputCommand: () => kind === 'command', isAutocomplete: () => kind === 'autocomplete',
         isButton: () => kind === 'button', isStringSelectMenu: () => kind === 'select', isMessageComponent: () => ['button', 'select', 'channel'].includes(kind),
         isAnySelectMenu: () => kind === 'select' || kind === 'channel', isChannelSelectMenu: () => kind === 'channel', isModalSubmit: () => kind === 'modal',
-        fields: { getTextInputValue: (k) => (fields[k] === undefined ? '' : String(fields[k])) },
+        fields: {
+            getTextInputValue: (k) => (fields[k] === undefined || Array.isArray(fields[k]) || (fields[k] && typeof fields[k] === 'object') ? '' : String(fields[k])),
+            // 4.3: dropdowns and uploads inside forms
+            getStringSelectValues: (k) => (Array.isArray(fields[k]) ? fields[k] : fields[k] === undefined || fields[k] === '' ? [] : [String(fields[k])]),
+            getUploadedFiles: (k) => (fields[k] && typeof fields[k] === 'object' && !Array.isArray(fields[k]) ? new Map([['f1', fields[k]]]) : null)
+        },
         showModal: async (m) => { i.replied = true; responses.push({ type: 'modal', p: m }); },
         options: {
             getSubcommand: () => sub,
@@ -131,14 +136,16 @@ const hasFile = (i) => i.responses.some((r) => (r.p?.files || []).length > 0);
 /** Every button / menu id in the bot's last answer (to check what someone can see). */
 const ids = (i) => {
     const p = lastPayload(i) || {};
-    return (p.components || []).flatMap((r) => (r.components || []).map((c) => c.data?.custom_id)).filter(Boolean);
+    // 4.3: dropdown options that open a screen (value = that screen's button id) count too
+    return (p.components || []).flatMap((r) => (r.components || []).flatMap((c) => [c.data?.custom_id, ...(c.options || []).map((o) => o.data?.value).filter((v) => String(v || '').startsWith('ui:'))])).filter(Boolean);
 };
 /** The pop-up form the bot opened, if any: { id, inputs: [ids] }. */
 const modalOf = (i) => {
     const m = i.responses.find((r) => r.type === 'modal')?.p;
     if (!m) return null;
     const j = m.toJSON();
-    return { id: j.custom_id, title: j.title, inputs: j.components.map((r) => r.components[0].custom_id), json: j };
+    // 4.3: forms can use labelled fields (type 18 with one .component) as well as rows
+    return { id: j.custom_id, title: j.title, inputs: j.components.map((r) => (r.component ? r.component.custom_id : r.components[0].custom_id)), json: j };
 };
 
 module.exports = { deleted, dms, edited, run, auto, click, sent, text, lastPayload, hasFile, makeInteraction, client, ids, modalOf };

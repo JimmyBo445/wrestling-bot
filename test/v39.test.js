@@ -30,7 +30,7 @@ const last = (i) => i.responses.at(-1);
     await t('/fnlw opens a private home menu; members don\'t get Staff Tools, admins do', async () => {
         let i = await run('fnlw', null, {}, PLAYER);
         assert.strictEqual(i.responses[0].p.flags & 64, 64, 'private');
-        assert.match(ids(i), /ui:h:champs.*ui:h:show.*ui:h:results.*ui:h:mine.*ui:h:help.*ui:h:roster/);
+        assert.match(ids(i), /ui:h:champs.*ui:h:show.*ui:h:results.*ui:h:mine.*ui:go:home.*ui:h:roster.*ui:h:help/); // 4.3: Big 4 + More dropdown
         assert.doesNotMatch(ids(i), /ui:h:staff/);
         i = await run('fnlw', null, {}, ADM);
         assert.match(ids(i), /ui:h:staff/);
@@ -46,12 +46,12 @@ const last = (i) => i.responses.at(-1);
         i = await click('ui:h:show', { message: PRIVATE, admin: false, user: 'u1' });
         assert.match(text(i), /No show card has been posted yet/);
         i = await click('ui:h:mine', { message: PRIVATE, admin: false, user: 'u1' });
-        assert.match(text(i), /My Wrestlers.*You play \*\*2\*\* wrestlers.*Ace Blackout.*🏆 Showtime.*Liv Morgan/s);
+        assert.match(text(i), /My wrestlers.*You play \*\*2\*\* wrestlers.*Ace Blackout.*🏆 Showtime.*Liv Morgan/s);
         i = await click('ui:h:roster', { message: PRIVATE, admin: false, user: 'u1' });
         assert.match(text(i), /Ace Blackout\*\* · <@u1> 🏆/);
         i = await click('ui:h:help', { message: PRIVATE, admin: false, user: 'u1' });
-        assert.match(text(i), /Getting started/);
-        assert.match(ids(i), /ui:help.*ui:h:home/);
+        assert.match(text(i), /How do I/); // 4.3: help is a How do I… guide
+        assert.match(ids(i), /ui:go:help.*ui:h:home/);
         i = await click('ui:h:home', { message: PRIVATE, admin: false, user: 'u1' });
         assert.match(text(i), /Home/);
     });
@@ -69,7 +69,7 @@ const last = (i) => i.responses.at(-1);
         i = await click('ui:h:pending', { message: PRIVATE, admin: false, user: 'u1' });
         assert.match(text(i), /Only admins and staff/);
         i = await click('ui:h:staff', { message: PRIVATE });
-        assert.match(text(i), /🛠 Staff.*Nothing waiting on you/s);
+        assert.match(text(i), /🛠 Staff.*Nothing is waiting on you/s);
         i = await click('ui:h:watch', { message: PRIVATE });
         assert.ok(!isErr(i), text(i));
         assert.strictEqual(i.responses[0].p?.flags & 64 || 64, 64);
@@ -80,7 +80,7 @@ const last = (i) => i.responses.at(-1);
         assert.match(ids(i), /ui:w:c.*ui:w:p:\d+.*ui:w:s:\d+.*ui:w:t:\d+/);
         i = await click('ui:w:c', { values: [ACE], admin: false, user: 'u2' });
         assert.strictEqual(last(i).p.flags & 64, 64, 'private answer, the public message is untouched');
-        assert.match(text(i), /Who is Ace Blackout\?/);
+        assert.match(text(i), /Ace Blackout 💡 _Played by/);
         i = await click(`ui:w:t:${ACE}`, { admin: false, user: 'u2' });
         assert.match(text(i), /Ace Blackout: title history.*🏆 \*\*Showtime Championship\*\*/s);
         i = await click(`ui:w:s:${ACE}`, { admin: false, user: 'u2' });
@@ -101,23 +101,27 @@ const last = (i) => i.responses.at(-1);
         assert.match(text(i), /<@u1> \(2\): Ace Blackout/);
     });
 
-    await t('/help has a topic dropdown; members never see the staff topic', async () => {
+    await t('/help is a How do I guide; members never see the staff questions; the menu jumps there', async () => {
         let i = await run('help', null, {}, PLAYER);
-        assert.match(ids(i), /ui:help/);
-        assert.doesNotMatch(ids(i), /"staff"/);
-        i = await click('ui:help', { values: ['titles'], message: PRIVATE, admin: false, user: 'u1' });
-        assert.match(text(i), /Help: Titles/);
-        i = await click('ui:help', { values: ['staff'], message: PRIVATE, admin: false, user: 'u1' });
-        assert.match(text(i), /Getting started/, 'falls back for members');
-        i = await click('ui:help', { values: ['staff'], message: PRIVATE });
-        assert.match(text(i), /Staff tools/);
+        assert.match(ids(i), /ui:go:help/);
+        assert.match(text(i), /How do I…[\s\S]*report my match/);
+        assert.doesNotMatch(ids(i), /ui:h:wait|ui:h:cards/);
+        assert.doesNotMatch(text(i), /🛠 \*\*Staff\*\*/);
+        i = await run('help', null, {}, ADM);
+        assert.match(ids(i), /ui:h:wait/);
+        i = await click('ui:go:help', { values: ['ui:h:champs'], message: PRIVATE, admin: false, user: 'u1' });
+        assert.match(text(i), /Champions/);
+        i = await click('ui:go:help', { values: ['ui:h:wait'], message: PRIVATE, admin: false, user: 'u1' });
+        assert.match(text(i), /Only admins and staff/);
+        i = await click('ui:help', { values: ['titles'], message: PRIVATE, admin: false, user: 'u1' }); // old pinned menus still answer
+        assert.match(text(i), /How do I/);
     });
 
     await t('profile card, /stats user and /championship list come with buttons', async () => {
         let i = await run('character', 'profile', { character: ACE }, PLAYER);
         assert.match(ids(i), /ui:w:s:\d+.*ui:w:o:\d+.*ui:w:t:\d+/);
         i = await click(`ui:w:o:${ACE}`, { admin: false, user: 'u2' });
-        assert.match(text(i), /played by <@u1>/);
+        assert.match(text(i), /Played by <@u1>/);
         i = await run('stats', 'user', { user: 'u1' }, PLAYER);
         assert.match(ids(i), /ui:sp/);
         i = await click('ui:sp', { values: [LIV], admin: false, user: 'u2' });

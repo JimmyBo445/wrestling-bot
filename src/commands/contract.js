@@ -172,7 +172,7 @@ module.exports = {
 
 // 3.9: one command. /contract shows your wrestlers' contracts with tabs; /contract wrestler: opens one.
 require('../utils/slim').asScreen(module.exports, {
-    description: 'Contracts and career earnings (just for fun): yours, who\'s signed, free agents, earnings',
+    description: '📝 Contracts (just for fun): yours, who\'s signed, free agents and earnings',
     options: [{ type: 3, name: 'wrestler', description: 'Open one wrestler\'s contract (leave empty for yours)', required: false, autocomplete: true }],
     screen: (i) => require('../modules/screens').contractScreen(i),
     autocomplete: async (i) => i.respond(await require('../utils/characterUtils').autocompleteCharacters(i, i.options.getFocused()))

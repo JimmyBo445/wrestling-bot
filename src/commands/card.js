@@ -21,7 +21,7 @@ const channelOpt = (s, desc) => s.addChannelOption((o) => o.setName('channel').s
 
 const data = new SlashCommandBuilder()
     .setName('card')
-    .setDescription('[Admin] Build and post the RAW and SmackDown show cards')
+    .setDescription('[Staff] 📅 Build, view and post the show cards (RAW, SmackDown, LuchaDerpy)')
     .setDMPermission(false)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => brandOpt(s.setName('new').setDescription('Start an empty show card (all divisions). Replaces the card already there.'))

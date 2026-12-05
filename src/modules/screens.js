@@ -356,10 +356,10 @@ async function titleHome(interaction, notice = null) {
     requireAdmin(interaction, 'run the belts');
     return open(interaction, async () => {
         const { rows } = await pool.query(`SELECT id, name, division, is_vacant FROM titles WHERE guild_id = $1 ORDER BY division, name LIMIT 25`, [interaction.guildId]);
-        const embed = new EmbedBuilder().setColor(0xE8BF4A).setTitle('🏆 Run the belts').setDescription('Pick a belt to log a title match, change the #1 contender, vacate it, crown an interim champion, or fix its history.\nBelt pictures: `/title belt-image`.');
+        const embed = new EmbedBuilder().setColor(0xE8BF4A).setTitle('🏆 Titles').setDescription('💡 _Pick a belt. On its screen you can log a title match, set the #1 contender, vacate it, crown an interim champion, or fix its history (edit or delete a reign, add an old one)._\n\nBelt pictures: `/title belt-image`. Lots of old reigns at once: 🛠 Staff → 📂 More → 💾 Backup & import (spreadsheet).');
         const comps = [];
         if (rows.length) comps.push(select('ui:tt:o', 'Pick a belt', rows.map((t) => ({ label: clip(t.name, 100), value: String(t.id), description: clip(`${DIVISION_LABELS[t.division] || t.division}${t.is_vacant ? ' · vacant' : ''}`, 100) }))));
-        comps.push(row(btn('ui:tt:w', '⏱ Title watch'), btn('ui:tt:rw:0', '🔁 Rematches owed')));
+        comps.push(row(btn('ui:tt:w', '⏱ Title watch'), btn('ui:tt:rw:0', '🔁 Rematches owed'), btn('ui:h:staff', '◀ Staff')));
         return withNotice({ embeds: [embed], components: withHome(comps) }, notice);
     });
 }

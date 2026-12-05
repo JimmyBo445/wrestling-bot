@@ -7,7 +7,7 @@ const { UserError } = require('../utils/errors');
 
 const data = new SlashCommandBuilder()
     .setName('whois')
-    .setDescription('Who plays a wrestler, and all of that player\'s wrestlers')
+    .setDescription('🔎 Who plays a wrestler, and every wrestler a player has')
     .setDMPermission(false)
     .addStringOption((o) => o.setName('character').setDescription('A wrestler (start typing)').setRequired(false).setAutocomplete(true))
     .addUserOption((o) => o.setName('player').setDescription('Or pick a player to see their wrestlers').setRequired(false));

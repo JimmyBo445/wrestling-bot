@@ -21,7 +21,7 @@ const inner = makeUmbrella({
 
 const data = new SlashCommandBuilder()
     .setName('championship')
-    .setDescription('Titles and champions. Pick a title to open its belt with buttons.')
+    .setDescription('🏆 Champions: pick a title to see its belt, history and #1 contender')
     .setDMPermission(false)
     .addStringOption((o) => o.setName('title').setDescription('Open one title (leave empty to see every title)').setRequired(false).setAutocomplete(true));
 

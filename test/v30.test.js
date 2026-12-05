@@ -33,7 +33,7 @@ const C = {};
         const { loadCommandData } = require('../src/registerCommands');
         const names = loadCommandData().map((c) => c.name);
         for (const gone of ['leaderboard', 'rankings', 'season', 'roster', 'halloffame', 'injury', 'contender', 'matchmaking', 'signup', 'newsletter', 'report']) assert.ok(!names.includes(gone), `${gone} should be gone`);
-        assert.strictEqual(names.length, 19, names.join(' ')); // 4.0 /liljimmy · 2.19 /whois, 2.20 /fnlw (/reign merged), 2.21 /legacy, 3.5 /faction merged into /team
+        assert.strictEqual(names.length, 20, names.join(' ')); // 4.3 /staff // 4.0 /liljimmy · 2.19 /whois, 2.20 /fnlw (/reign merged), 2.21 /legacy, 3.5 /faction merged into /team
         assert.ok(!names.includes('faction'));
     });
     await t('directory: roster, injuries and hall of fame, with admin gates kept', async () => {
@@ -104,14 +104,14 @@ const C = {};
         assert.deepStrictEqual(after, before);
     });
     await t('help shows the combined commands, hides moved names from the overview, and explains them', async () => {
-        const a = await run('help', null, {}, ADM);
+        const a = await run('help', null, { all: true }, ADM);
         const tx = text(a);
         assert.match(tx, /\/standings/); assert.match(tx, /\/booking/); assert.match(tx, /\/directory/);
         assert.ok(!/\/leaderboard( 🔒)?:/.test(tx) && !/\/injury( 🔒)?:/.test(tx), tx);
         assert.match(tx, /\/admin panel/); assert.match(tx, /\/championship/); // 3.8: buttons replaced contender-challenge and newsletter add
         const m = await run('help', null, { command: 'injury' }, ADM);
         assert.match(text(m), /merged into a combined command/, text(m)); assert.match(text(m), /\/directory page:Injury report/, text(m));
-        const p = await run('help', null, {}, P('u1'));
+        const p = await run('help', null, { all: true }, P('u1'));
         assert.ok(!/signup-open/.test(text(p)), 'players do not see admin-only booking subcommands');
         assert.match(text(p), /suggest/i);
     });
