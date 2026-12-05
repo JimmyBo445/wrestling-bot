@@ -1,6 +1,6 @@
 {
   "name": "wrestling-bot",
-  "version": "4.2.1",
+  "version": "4.2.2",
   "description": "Discord wrestling booking & stats bot",
   "main": "src/index.js",
   "type": "commonjs",

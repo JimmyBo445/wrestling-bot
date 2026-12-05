@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.2.2 — Champions from before the bot
+- **Retains by pre-bot champions now count.** Reigns added from before the bot (imported or added by hand) only had a name, so when those champions retained, the bot thought the title changed hands and started a new reign in the history. Now it recognizes them by the team's name ("Usos" matches "The Usos"), by the wrestlers' names ("Jey Uso & Jimmy Uso"), or by the wrestlers saved on the reign. The retain adds a defense to the **original** reign and links that reign to the team, or to the wrestler for singles titles, from then on. Undo puts it all back.
+- Pre-bot champions also can't be named #1 contender for the title they hold.
+
 ## 4.2.1 — No more "did that button work?"
 - **⏳ Working on it…** Buttons that wait on the AI (📰 Write the Dirtsheets, 📺 FNLW Weekly, backstage segments, 🔄 retry, 🔁 other voice, and the rest) now swap the panel for a "working on it" note while the AI writes, which can take up to a minute. The result replaces it on its own. The buttons are hidden meanwhile, so nobody double-clicks.
 - **The AI came back empty:** this happened now and then. The bot now quietly tries once more before showing the error, and logs why.

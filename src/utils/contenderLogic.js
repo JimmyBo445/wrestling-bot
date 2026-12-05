@@ -4,7 +4,7 @@ const {
 const { pool } = require('../db/pool');
 const { UserError } = require('./errors');
 const { getStreaks, getTeamStreaks } = require('./streaks');
-const { getCurrentReign, reignMatchesSubject } = require('./titleLogic');
+const { getCurrentReign, holderMatch } = require('./titleLogic');
 const { DIVISION_LABELS } = require('./discordHelpers');
 const { getGuildSettings } = require('./ensureGuild');
 
@@ -24,7 +24,7 @@ async function setContender(client, { guildId, title, subject, subjectDivision, 
         throw new UserError(`The **${title.name}** is a singles title, so its #1 contender must be a single wrestler, not a team.`);
     }
     const current = await getCurrentReign(title.id, client);
-    if (reignMatchesSubject(current, subject)) {
+    if ((await holderMatch(client, current, subject)).match) {
         throw new UserError('They already hold that title, so they can\'t also be its #1 contender.');
     }
 

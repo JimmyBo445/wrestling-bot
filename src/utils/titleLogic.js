@@ -40,6 +40,59 @@ function reignMatchesSubject(reign, subject) {
     return reign.team_id === null && reign.character_id !== null && String(reign.character_id) === String(subject.id);
 }
 
+// 4.2.2: reigns from before the bot (imported or added by hand) may only have a NAME, plus maybe their wrestlers,
+// with no link to a registered team/wrestler. These decide if a winner is that same champion.
+const normHolder = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, '');
+const splitNames = (s) => String(s || '').split(/\s*(?:&|\+|,|\/|\band\b|\bx\b)\s*/i).map(normHolder).filter(Boolean);
+const sameSet = (a, b) => a.length > 0 && a.length === b.length && a.every((x) => b.includes(x));
+
+/**
+ * Is `subject` the holder of `reign`? Also matches a name-only (pre-bot) reign by the team's name, its wrestlers'
+ * names ("Jey & Jimmy"), or the wrestlers recorded on the reign. Returns { match, link } where link=true means the
+ * reign isn't tied to anyone yet and should be tied to this subject.
+ */
+async function holderMatch(client, reign, subject, memberIds = []) {
+    if (!reign || !subject?.id) return { match: false, link: false };
+    if (reignMatchesSubject(reign, subject)) return { match: true, link: false };
+    if (reign.team_id || (reign.character_id && subject.type === 'character')) return { match: false, link: false };
+    if (subject.type === 'team') {
+        if (reign.character_id) return { match: false, link: false };
+        const { rows: t } = await client.query(`SELECT name FROM teams WHERE id = $1`, [subject.id]);
+        let ids = memberIds.map(String);
+        if (!ids.length) {
+            const { rows: m } = await client.query(`SELECT character_id FROM team_members WHERE team_id = $1`, [subject.id]);
+            ids = m.map((r) => String(r.character_id));
+        }
+        const { rows: names } = ids.length ? await client.query(`SELECT name FROM characters WHERE id = ANY($1::bigint[])`, [ids]) : { rows: [] };
+        const { rows: rm } = await client.query(`SELECT character_id FROM title_reign_members WHERE reign_id = $1 AND character_id IS NOT NULL`, [reign.id]);
+        const byName = Boolean(reign.reign_char_name) && t[0] && normHolder(reign.reign_char_name) === normHolder(t[0].name);
+        const byWrestlerNames = Boolean(reign.reign_char_name) && sameSet(splitNames(reign.reign_char_name), names.map((n) => normHolder(n.name)));
+        const byMembers = sameSet(rm.map((r) => String(r.character_id)), ids);
+        return byName || byWrestlerNames || byMembers ? { match: true, link: true } : { match: false, link: false };
+    }
+    // singles: reign without a wrestler, matched by name
+    const { rows: c } = await client.query(`SELECT name FROM characters WHERE id = $1`, [subject.id]);
+    const ok = Boolean(reign.reign_char_name) && c[0] && normHolder(reign.reign_char_name) === normHolder(c[0].name);
+    return { match: Boolean(ok), link: Boolean(ok) };
+}
+
+/** Ties a name-only reign to the team/wrestler who just proved they hold it. Returns what to undo. */
+async function linkReign(client, reign, subject, memberIds = []) {
+    const linked = { reign_id: String(reign.id), field: subject.type === 'team' ? 'team_id' : 'character_id', added_members: [] };
+    await client.query(`UPDATE title_reigns SET ${linked.field} = $2 WHERE id = $1`, [reign.id, subject.id]);
+    if (subject.type === 'team') {
+        const { rows: had } = await client.query(`SELECT 1 FROM title_reign_members WHERE reign_id = $1 LIMIT 1`, [reign.id]);
+        if (!had.length) {
+            for (const cid of memberIds) {
+                await client.query(`INSERT INTO title_reign_members (reign_id, character_id) VALUES ($1, $2)`, [reign.id, cid]);
+                linked.added_members.push(String(cid));
+            }
+        }
+    }
+    return linked;
+}
+
 async function setVacancy(client, titleId) {
     await client.query(
         `UPDATE titles SET is_vacant = NOT EXISTS (SELECT 1 FROM title_reigns WHERE title_id = $1 AND lost_date IS NULL)
@@ -74,14 +127,16 @@ async function startReign(client, { guildId, title, subject, memberIds, matchId,
 async function applyTitleResult(client, { guildId, title, matchId, subject, memberIds, participants, actor }) {
     const current = await getCurrentReign(title.id, client, true);
     const effect = { kind: 'title', title_id: String(title.id) };
+    let same;
 
     if (!current) {
         effect.type = 'new_reign';
         effect.new_reign_id = String(await startReign(client, { guildId, title, subject, memberIds, matchId, actor }));
-    } else if (reignMatchesSubject(current, subject)) {
+    } else if ((same = await holderMatch(client, current, subject, memberIds)).match) {
         await client.query(`UPDATE title_reigns SET defenses = defenses + 1 WHERE id = $1`, [current.id]);
         effect.type = 'defense';
         effect.reign_id = String(current.id);
+        if (same.link) effect.linked = await linkReign(client, current, subject, memberIds); // 4.2.2: a pre-bot champion retained
     } else {
         await client.query(`UPDATE title_reigns SET lost_date = CURRENT_DATE WHERE id = $1`, [current.id]);
         effect.type = 'title_change';
@@ -145,6 +200,12 @@ async function undoMatchEffect(client, match) {
 
         if (effect.type === 'defense') {
             await client.query(`UPDATE title_reigns SET defenses = GREATEST(defenses - 1, 0) WHERE id = $1`, [effect.reign_id]);
+            if (effect.linked) { // undo the link made when a pre-bot champion retained
+                await client.query(`UPDATE title_reigns SET ${effect.linked.field === 'team_id' ? 'team_id' : 'character_id'} = NULL WHERE id = $1`, [effect.linked.reign_id]);
+                if (effect.linked.added_members?.length) {
+                    await client.query(`DELETE FROM title_reign_members WHERE reign_id = $1 AND character_id = ANY($2::bigint[])`, [effect.linked.reign_id, effect.linked.added_members]);
+                }
+            }
         } else if (effect.type === 'new_reign' || effect.type === 'title_change') {
             await client.query(`DELETE FROM title_reigns WHERE id = $1`, [effect.new_reign_id]);
             if (effect.type === 'title_change') {
@@ -190,6 +251,6 @@ function reignHolderName(r) {
 }
 
 module.exports = {
-    autocompleteTitles, requireTitle, getCurrentReign, reignMatchesSubject, setVacancy,
+    autocompleteTitles, requireTitle, getCurrentReign, reignMatchesSubject, holderMatch, setVacancy,
     startReign, applyTitleResult, vacateTitle, undoMatchEffect, reignHolderName
 };
