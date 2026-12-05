@@ -86,7 +86,7 @@ async function settingsPanel(interaction, notice = null, work = null) {
             `🎤 Promos: ${ch(g.ai_promo_channel_id)} · 📱 Social: ${ch(g.ai_social_channel_id)} · 📰 Dirtsheets: ${ch(g.ai_dirt_channel_id)}`,
             `📝 Drafts for staff: ${ch(g.admin_channel_id, '_not set (📺 Channels → Staff reminders & bot alerts)_')}`,
             '',
-            '**Nothing the AI writes goes out on its own.** Staff press ✅ Post on every draft.',
+            g.ai_post_now ? '⚡ **Your tools post right away** (📣 💬 📰 📬). Automatic drafts still wait for ✅ Post.' : '**Nothing the AI writes goes out on its own.** Staff press ✅ Post on every draft.',
             `📬 Mailbag: **${mail}** waiting · 🗣 Planted rumors: **${tips[0].n}** for the next Dirtsheets`
         ].filter((x) => x !== null).join('\n'));
         return withNotice({
@@ -113,7 +113,9 @@ async function settingsScreen(interaction, notice = null) {
             ...Object.entries(CHANNEL_TARGETS).map(([, [col, label]]) => `${label}: ${ch(g[col])}`),
             '',
             '**Automatic** (each makes a draft or a suggestion in the staff channel; nothing posts without staff):',
-            ...AUTO.map(([, col, label]) => `${g[col] ? '🟢' : '⚪'} ${label}`)
+            ...AUTO.map(([, col, label]) => `${g[col] ? '🟢' : '⚪'} ${label}`),
+            '',
+            `${g.ai_post_now ? '⚡ **On:**' : '⚪ **Off:**'} 📣 Lil Jimmy says, 🚨 Breaking news, 📰 Write the Dirtsheets now and mailbag answers ${g.ai_post_now ? 'post right away (🗑 Take it down undoes it)' : 'show you a draft first'}.`
         ].join('\n'));
         const toggles = AUTO.map(([key, col, label]) => btn(`ui:ai:auto:${key}`, `${label}: ${g[col] ? 'on' : 'off'}`, g[col] ? G : S));
         const pick = new StringSelectMenuBuilder().setCustomId('ui:ai:chk').setPlaceholder('📺 Set a channel for…')
@@ -123,6 +125,7 @@ async function settingsScreen(interaction, notice = null) {
             components: [
                 new ActionRowBuilder().addComponents(pick),
                 row(...toggles.slice(0, 3)), row(...toggles.slice(3)),
+                row(btn('ui:ai:now', `⚡ Staff tools post right away: ${g.ai_post_now ? 'on' : 'off'}`, g.ai_post_now ? G : S)),
                 row(...[owner ? btn('ui:ai:cap', `💵 Monthly cap: ${money(s.cap)}`) : null, btn('ui:ai:h', '◀ AI & Lil Jimmy')].filter(Boolean))
             ]
         }, notice);
@@ -143,8 +146,19 @@ async function channelScreen(interaction, which) {
 /** A draft shown privately to the staff member who asked for it. */
 function privateDraft(interaction, make) {
     return open(interaction, async () => {
-        const d = await make();
-        const p = await drafts.staffPayload(d, 'Here\'s the draft. Only you see this.');
+        let d = await make();
+        let notice = 'Here\'s the draft. Only you see this.';
+        const g = await guild(interaction.guildId);
+        if (g.ai_post_now) { // 3.24: ⚡ post right away
+            try {
+                d = await drafts.postDraft(interaction.client, interaction.guildId, d.id, interaction.user.id);
+                notice = `⚡ Posted right away in <#${d.posted_channel_id}>. Not happy with it? Press 🗑 Take it down.`;
+            } catch (e) {
+                if (!(e instanceof UserError)) throw e;
+                notice = `⚠️ Couldn't post it right away: ${e.message} Here's the draft instead.`;
+            }
+        }
+        const p = await drafts.staffPayload(d, notice);
         p.components.push(row(btn('ui:ai:h', '◀ AI & Lil Jimmy')));
         return p;
     }, { backRows: [row(btn('ui:ai:h', '◀ AI & Lil Jimmy'))] });
@@ -180,6 +194,10 @@ async function handleSettings(interaction, a, b) {
     if (a === 'pause') {
         await pool.query(`UPDATE guilds SET ai_paused = $2 WHERE guild_id = $1`, [gid, b === 'on']);
         return settingsPanel(interaction, b === 'on' ? '⏸ AI paused. Nothing AI runs until you resume it.' : '▶ AI is back on.');
+    }
+    if (a === 'now') {
+        await pool.query(`UPDATE guilds SET ai_post_now = NOT ai_post_now WHERE guild_id = $1`, [gid]);
+        return settingsScreen(interaction);
     }
     if (a === 'auto') {
         const item = AUTO.find(([k]) => k === b);
@@ -254,12 +272,7 @@ async function handleForms(interaction, a, b) {
     }
     if (a === 'say' || a === 'news') {
         const what = field(interaction, 'what');
-        return open(interaction, async () => {
-            const d = await drafts.createDraft(gid, { kind: a === 'say' ? 'announce' : 'news', facts: what, createdBy: interaction.user.id });
-            const p = await drafts.staffPayload(d, 'Here\'s the draft. Only you see this.');
-            p.components.push(row(btn('ui:ai:h', '◀ AI & Lil Jimmy')));
-            return p;
-        }, { backRows: [row(btn('ui:ai:h', '◀ AI & Lil Jimmy'))] });
+        return privateDraft(interaction, () => drafts.createDraft(gid, { kind: a === 'say' ? 'announce' : 'news', facts: what, createdBy: interaction.user.id }));
     }
     if (a === 'ed') { // edited draft text
         await interaction.deferUpdate();
@@ -301,6 +314,7 @@ async function handleDraft(interaction, a, id) {
         else if (a === 'r') { d = await drafts.retryDraft(gid, id, interaction.user.id); notice = '🔄 Here\'s a new version.'; }
         else if (a === 'v') { d = await drafts.retryDraft(gid, id, interaction.user.id, { switchVoice: true }); notice = '🔁 Rewritten in the other voice.'; }
         else if (a === 'x') { d = await drafts.skipDraft(gid, id, interaction.user.id); }
+        else if (a === 'del') { d = await drafts.takeDown(interaction.client, gid, id, interaction.user.id); }
         else if (a === 'o') { d = await drafts.toggleOfficial(gid, id); notice = d.official ? '⭐ This answer will be posted as **official**.' : 'Not official anymore.'; }
         else throw new UserError('That button is from an older version.');
     } catch (e) {

@@ -86,7 +86,13 @@ async function staffPayload(d, notice = null) {
         .setDescription(d.body || '_empty_');
     if (d.status === 'posted') {
         embed.setFooter({ text: 'Posted.' });
-        return { content: notice || `✅ Posted${d.decided_by ? ` by <@${d.decided_by}>` : ''}${d.posted_channel_id ? ` in <#${d.posted_channel_id}>` : ''}.`, embeds: [embed], components: [], allowedMentions: NO_MENTIONS };
+        return {
+            content: notice || `✅ Posted${d.decided_by ? ` by <@${d.decided_by}>` : ''}${d.posted_channel_id ? ` in <#${d.posted_channel_id}>` : ''}.`, embeds: [embed],
+            components: d.posted_message_id ? [row(btn(`ui:aid:del:${d.id}`, '🗑 Take it down', ButtonStyle.Danger))] : [], allowedMentions: NO_MENTIONS
+        };
+    }
+    if (d.status === 'removed') {
+        return { content: notice || `🗑 Taken down${d.decided_by ? ` by <@${d.decided_by}>` : ''}.`, embeds: [embed], components: [], allowedMentions: NO_MENTIONS };
     }
     if (d.status === 'skipped') {
         return { content: notice || `✖ Skipped${d.decided_by ? ` by <@${d.decided_by}>` : ''}. Nothing was posted.`, embeds: [], components: [], allowedMentions: NO_MENTIONS };
@@ -149,6 +155,19 @@ async function postDraft(client, guildId, id, userId) {
     await pool.query(`UPDATE ai_drafts SET posted_message_id = $2 WHERE id = $1`, [id, msg.id]);
     if (d.kind === 'dirt') await pool.query(`UPDATE ai_dirt_tips SET used_draft_id = $2 WHERE guild_id = $1 AND used_draft_id IS NULL AND id = ANY($3::bigint[])`, [guildId, id, d.extra?.tipIds || []]);
     if (d.kind === 'mailbag' && d.extra?.mailId) await pool.query(`UPDATE ai_mailbag SET status = 'answered' WHERE id = $1`, [d.extra.mailId]);
+    return getDraft(guildId, id);
+}
+
+/** 3.24: 🗑 Take it down: deletes a posted AI message. */
+async function takeDown(client, guildId, id, userId) {
+    const d = await getDraft(guildId, id);
+    if (d.status !== 'posted') throw new UserError('That one isn\'t posted.');
+    try {
+        const ch = await client.channels.fetch(d.posted_channel_id);
+        const m = await ch.messages.fetch(d.posted_message_id);
+        await m.delete();
+    } catch (_) { /* already gone */ }
+    await pool.query(`UPDATE ai_drafts SET status = 'removed', decided_by = $2, decided_at = now() WHERE id = $1`, [id, userId]);
     return getDraft(guildId, id);
 }
 
@@ -308,5 +327,5 @@ async function weeklyWotw(g, key) {
 
 module.exports = {
     KIND_LABEL, createDraft, getDraft, staffPayload, publicEmbed, sendToStaff, postDraft, retryDraft, editDraft, skipDraft,
-    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor, toggleOfficial, dailyDirt, dirtNow, mailbagDraft
+    afterMatch, cardPosted, showFinished, weeklyWotw, channelFor, toggleOfficial, dailyDirt, dirtNow, mailbagDraft, takeDown
 };

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.24.0 — ⚡ Post right away
+- New switch in 🤖 AI & Lil Jimmy → ⚙️ Settings & channels: **⚡ Staff tools post right away**. When it's on, 📣 Lil Jimmy says, 🚨 Breaking news, 📰 Write the Dirtsheets now and mailbag answers skip the draft check: the AI writes it and it posts immediately.
+- Every posted AI message now has **🗑 Take it down** (staff), which deletes it.
+- If a tool can't post right away (no channel set), you get the draft instead.
+- Automatic drafts (card posted, title changes, Wrestler of the Week, daily Dirtsheets…) still wait for ✅ Post.
+- Database change: migration 038.
+
 ## 3.23.0 — AI parts 2–4: interviews, social posts, The Dirtsheets, mailbag
 - **🎤 Jimmy Jefferson interviews** (🤖 AI & Lil Jimmy → 🎤 Send an interview):
   - Staff type a wrestler's name and, optionally, what it's about. Jimmy writes 3 questions and pings the player in the **promo channel** with a **🎤 Answer Jimmy Jefferson** button that only they can use.
