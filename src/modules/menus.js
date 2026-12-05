@@ -36,6 +36,8 @@ const HOME_MORE = [
 ];
 const STAFF_MORE = [
     ['ui:sy:h', '🎭', 'Story', 'Angles, turns, fines, bounties, venues, commentary, Grand Slam'], // 4.4
+    ['ui:pe:l', '🎪', 'PLE planner', 'Plan PLEs: qualifiers, #1 contenders, champions check, press conference'], // 4.5
+    ['ui:mo:s', '📈', 'Momentum', 'Hot list, add or take away momentum, Promo of the Week, title-shot hints'],
     ['ui:ai:h', '🤖', 'AI & Lil Jimmy', 'Posts, interviews, rumors, Dirtsheets, settings'],
     ['ui:ad:nl', '📰', 'Newsletter', 'Add lines, preview and post the weekly newsletter'],
     ['ui:bk:h', '🗳', 'Show signups', 'Open signups and see who\'s available'],
@@ -61,6 +63,14 @@ function moreMenu(list, id, placeholder) {
 
 /** 💡 a short line on top of a screen saying what it's for */
 function tip(text) { return `💡 _${text}_`; }
+
+/** 4.5: Home, plus the countdown to the next PLE when one is planned. */
+async function homeWithCountdown(interaction) {
+    const p = homePayload(interaction, interaction.guild?.name);
+    const line = await require('./league').homeLine(interaction.guildId).catch(() => null);
+    if (line && p.embeds?.[0]) p.embeds[0].setDescription(`${p.embeds[0].data.description}\n\n${line}`);
+    return p;
+}
 
 function homePayload(interaction, serverName) {
     const admin = isAdmin(interaction);
@@ -244,7 +254,7 @@ async function handleHome(interaction, section, arg) {
     if (require('./hub').SECTIONS.includes(section)) return require('./hub').openSection(interaction, section);
 
     let payload;
-    if (section === 'home') payload = homePayload(interaction, interaction.guild?.name);
+    if (section === 'home') payload = await homeWithCountdown(interaction);
     else if (section === 'champs') payload = await championsPayload(guildId);
     else if (section === 'show') payload = await nextShowPayload(guildId);
     else if (section === 'results') { payload = await resultsPayload(guildId); payload.components = [...(payload.components || []), require('./screens').resultsStaffRow(interaction)]; }
@@ -297,7 +307,7 @@ async function rosterListPayload(guildId, { division = 'all', sort = 'wrestler',
 /**
  * 4.3: a wrestler "at a glance": record, titles, teams/factions, recent matches, bio, finisher and picture.
  */
-async function addGlance(embed, guildId, c) {
+async function addGlance(embed, guildId, c, viewer = null) {
     const { characterSummary } = require('../utils/statsQueries');
     const s = await characterSummary(c.id, null, c.owner_id || null);
     const [titles, teams] = await Promise.all([currentTitles(guildId), activeTeams(guildId)]);
@@ -323,6 +333,11 @@ async function addGlance(embed, guildId, c) {
         c.alignment ? `**Alignment:** ${c.alignment}` : null,
         c.bio ? `**Bio:** ${clip(c.bio, 300)}` : null
     ].filter(Boolean);
+    // 4.5: character sheet and momentum
+    if (c.billed_from || c.height_weight) lines.push(`**Billed from:** ${[c.billed_from, c.height_weight].filter(Boolean).join(' · ')}`);
+    if (c.signatures) lines.push(`**Signatures:** ${clip(c.signatures, 160)}`);
+    const mo = await require('../utils/momentum').standing(guildId, c);
+    if (mo.m) lines.push(`**📈 Momentum:** ${mo.m}${mo.rank ? ` (#${mo.rank} in ${DIVISION_LABELS[c.division] || c.division})` : ''}`);
     // 4.4: entrance theme, Grand Slam, bounty on their head
     const S = require('../utils/storyUtils');
     if (c.entrance_theme) lines.push(`**Entrance theme:** ${S.themeText(c.entrance_theme)}`);
@@ -337,6 +352,18 @@ async function addGlance(embed, guildId, c) {
         const turned = c.turned_at && c.alignment ? `${S.ALIGN[c.alignment]?.emoji || '🔄'} Turned ${c.alignment} on ${new Date(c.turned_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}` : null;
         const ev = story.filter((e) => !(turned && e.kind === 'turn')).map((e) => S.eventLine(e));
         embed.addFields({ name: '🎭 Story', value: clip([turned, ...ev].filter(Boolean).join('\n'), 1024) });
+    }
+    // 4.5: only the player and staff see missed matches and switches; only staff see popularity
+    const staff = viewer && isAdmin(viewer);
+    const own = viewer && String(viewer.user?.id) === String(c.owner_discord_id);
+    if (staff || own) {
+        const { rows: [miss] } = await pool.query(
+            `SELECT COUNT(*)::int AS n FROM match_participants mp JOIN matches m ON m.id = mp.match_id WHERE mp.character_id = $1 AND m.finish = 'walkover' AND mp.is_winner IS NULL`, [c.id]);
+        const { rows: [sw] } = await pool.query(
+            `SELECT COUNT(*)::int AS n FROM pending_requests WHERE guild_id = $1 AND request_type = 'character_switch' AND status = 'approved' AND requested_by = $2`, [guildId, c.owner_discord_id]);
+        const priv = [`🚫 **Missed matches (no-shows):** ${miss.n}`, `🔄 **Character switches** (this player): ${sw.n}`];
+        if (staff) priv.push(`⭐ **Popularity:** ${c.popularity ? `${c.popularity} (${require('../utils/momentum').starLabel(c.popularity)})` : '_not set (🛠 Staff → ⭐ Popularity)_'}`);
+        embed.addFields({ name: `🔒 Only ${staff ? 'staff' : 'you'} and ${staff ? 'the player' : 'staff'} see this${staff ? ' (⭐ staff only)' : ''}`, value: priv.join('\n') });
     }
     if (/^https?:\/\//.test(c.image_url || '')) embed.setThumbnail(c.image_url);
 }
@@ -369,7 +396,7 @@ async function whoisPayload(interaction, { ownerId = null, characterId = null, m
     const embed = new EmbedBuilder().setColor(0xC0392B);
     if (picked) {
         embed.setTitle(`${picked.name}`).setDescription(`💡 _Played by <@${ownerId}> (${name}). Buttons below: profile card, full stats, title history._`);
-        await addGlance(embed, guildId, picked);
+        await addGlance(embed, guildId, picked, interaction);
     }
     else if (mine) embed.setTitle('🙋 My wrestlers').setDescription(chars.length ? `💡 _Pick a wrestler below to edit them, see their card and stats, or report a result._\n\nYou play **${chars.length}** wrestler${chars.length === 1 ? '' : 's'}.` : '💡 _You don\'t have a wrestler yet._ Find the **Start here** post and press 🙋 **Request a character** or 🆕 **Make a custom wrestler**. You can also use `/character submit`.');
     else embed.setTitle(`${name}'s wrestlers`).setDescription(chars.length ? `<@${ownerId}> plays **${chars.length}** wrestler${chars.length === 1 ? '' : 's'}.` : `<@${ownerId}> doesn't have any wrestlers yet.`);
@@ -518,6 +545,7 @@ const HOW_MEMBER = [
     ['ui:rq:h:mw', '🙋', 'get a wrestler?', 'Start here post → 🙋 Request a character (one nobody plays) or 🆕 Make a custom wrestler. Staff approve it and you get a DM.'],
     ['ui:rp:h', '📝', 'report my match?', 'Press 📝 Report your match under the card (or here). Pick your match, who won and how. A screenshot and note are optional. Staff approve it.'],
     ['ui:mp:su', '🗳', 'sign up for a show?', 'When signups are open, press ✋ Sign up on the signup post (or here).'],
+    ['ui:mo:p', '🎤', 'cut a promo and get momentum?', '📂 More → 🎭 Storylines → 🎤 Cut a promo. Promos, social posts, interviews and wins earn momentum (📈 Hot list). It slowly fades, so stay active.'], // 4.5
     ['ui:oc:h', '📣', 'issue or accept an open challenge?', '📂 More → 🎭 Storylines → 📣 Open challenges. Anyone in the division can accept; staff approve it and it\'s booked on the next card.'], // 4.4
     ['ui:h:mine', '✏️', 'edit my wrestler?', '🙋 My wrestlers → pick them → ✏️ Edit: name, finisher, bio, picture and story.'],
     ['ui:h:show', '📅', 'see this week\'s card?', '🏠 Home → 📅 This week\'s card.'],
@@ -530,6 +558,7 @@ const HOW_STAFF = [
     ['ui:h:wait', '📥', 'approve wrestlers, results and requests?', 'They post in the approval channel with ✅ / ❌. Missed one? 🛠 Staff → 📥 Waiting on you.'],
     ['ui:h:cards', '📅', 'build and post a card?', '🛠 Staff → 📅 Build a card → pick the show → add matches → post. Record results from the same screen.'],
     ['ui:sy:h', '🎭', 'add an angle, turn, fine or bounty?', '🛠 Staff → 📂 More → 🎭 Story. Each one posts in the news channel. After approving a result you also get 💥 Add an angle.'], // 4.4
+    ['ui:pe:l', '🎪', 'plan a PLE?', '🛠 Staff → 📂 More → 🎪 PLE planner: date and brands, qualifiers, #1 contenders, which champions are booked, 📣 build-up posts and a 🎤 press conference.'], // 4.5
     ['ui:sy:cm', '🎙', 'get commentary recaps after a show?', '🛠 Staff → 🎭 Story → 🎙 Commentary: pick the channel. When every match on a show is recorded, the booth\'s recap comes to staff to check first.'],
     ['ui:h:titles', '🏆', 'change a champion or fix title history?', '🛠 Staff → 🏆 Titles → pick a belt: log a title match, vacate, set a #1 contender, or fix/add/delete a reign.'],
     ['ui:h:teams', '👥', 'make or change a team?', '🛠 Staff → 👥 Teams → ➕ New tag team / faction, or open one to add/remove members, rename or add a storyline.'],
@@ -637,10 +666,13 @@ async function handle(interaction) {
     if (community.KINDS.includes(kind)) return community.handle(interaction, parts);
     const story = require('./story'); // 4.4
     if (story.KINDS.includes(kind)) return story.handle(interaction, parts);
+    const league = require('./league'); // 4.5
+    if (league.KINDS.includes(kind)) return league.handle(interaction, parts);
     const aiScreens = require('./ai'); // 3.22
     if (aiScreens.KINDS.includes(kind)) return aiScreens.handle(interaction, parts);
     throw new UserError('That button is from an older version of the bot. Run the command again.');
 }
 
 module.exports = {
+    homeWithCountdown,
     staffPayload, handle, homePayload, whoisPayload, rosterListPayload, helpPayload, helpMenuRow, titleHistoryPayload, privately };

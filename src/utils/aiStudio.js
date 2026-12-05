@@ -162,6 +162,11 @@ async function finishInterview(client, guildId, id) {
     const cs = await chars(guildId, iv.character_ids);
     const names = cs.map((c) => c.name);
     const answered = cs.filter((c) => iv.answers[String(c.id)]);
+    { // 4.5: answering an interview earns momentum
+        const M = require('./momentum');
+        const s = await M.settings(guildId).catch(() => null);
+        if (s) for (const c of answered) await M.award(guildId, c.id, s.interview, 'interview', { reason: 'Answered an interview', ref: `interview:${iv.id}` }).catch(() => {});
+    }
     let intro = '', outro = '';
     if (answered.length) {
         try {
@@ -399,6 +404,7 @@ async function publishSocial(client, guildId, id, userId) {
     if (!rowCount) throw new UserError('That post is already done.');
     const msg = await ch.send({ content, embeds: [await socialEmbed(guildId, p)], components: [row(...buttons)], allowedMentions: { users: ping } });
     await pool.query(`UPDATE ai_social_posts SET message_id = $2 WHERE id = $1`, [id, msg.id]);
+    await require('./momentum').settings(guildId).then((s) => require('./momentum').award(guildId, p.character_id, s.social, 'social', { reason: 'Social media post', ref: `social:${p.id}`, by: p.user_discord_id })).catch(() => {}); // 4.5
     if (p.reply_to) await suggestDrama(client, guildId, p).catch((e) => console.error('Drama suggestion failed:', e.message)); // 4.0
     return getSocial(guildId, id);
 }

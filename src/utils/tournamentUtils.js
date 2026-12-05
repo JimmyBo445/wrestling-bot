@@ -9,8 +9,9 @@ const MAX_ENTRANTS = 16;
 const TRIPLE_MIN = 6;
 const TRIPLE_MAX = 24;
 const isTriple = (t) => t?.format === 'triple';
-const minFor = (t) => (isTriple(t) ? TRIPLE_MIN : MIN_ENTRANTS);
-const maxFor = (t) => (isTriple(t) ? TRIPLE_MAX : MAX_ENTRANTS);
+const RR = () => require('./roundRobin'); // 4.5: round robin (blocks → final)
+const minFor = (t) => (isTriple(t) ? TRIPLE_MIN : RR().isRR(t) ? RR().blocksOf(t) * RR().RR_MIN_PER_BLOCK : MIN_ENTRANTS);
+const maxFor = (t) => (isTriple(t) ? TRIPLE_MAX : RR().isRR(t) ? RR().RR_MAX : MAX_ENTRANTS);
 /** How many first-round matches a triple-threat tournament with n wrestlers has. */
 const groupCount = (n) => Math.max(2, Math.ceil(n / 3));
 /** Round-1 slots for the groups, spread so an empty slot always sits next to a real match (odd slots first). */
@@ -44,6 +45,7 @@ async function autocompleteTournaments(interaction, focused, statuses = null) {
 
 /** Moves a decided winner into the next round (or finishes the tournament). Runs inside a transaction. */
 async function placeWinner(client, tm, winnerId) {
+    if (tm.round === 0) return RR().recordBlock(client, tm, winnerId, { matchId: tm.match_id }); // 4.5: a round-robin block match
     await client.query(`UPDATE tournament_matches SET winner_id = $2 WHERE id = $1`, [tm.id, winnerId]);
     const { rows: t } = await client.query(`SELECT * FROM tournaments WHERE id = $1 FOR UPDATE`, [tm.tournament_id]);
     const tour = t[0];
@@ -85,6 +87,7 @@ async function startTournament(guildId, tournamentId) {
             `SELECT te.character_id FROM tournament_entrants te JOIN characters c ON c.id = te.character_id WHERE te.tournament_id = $1 AND c.status = 'approved'`, [tour.id]);
         if (ents.length < minFor(tour)) throw new UserError(`${isTriple(tour) ? 'A tournament with a triple-threat first round' : 'A tournament'} needs at least ${minFor(tour)} wrestlers. Add more with \`/tournament view\`.`);
         if (isTriple(tour)) return startTriple(client, tour);
+        if (RR().isRR(tour)) return RR().start(client, tour); // 4.5
         const order = ents.map((e) => String(e.character_id));
         for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
         const P = nextPow2(order.length);
@@ -142,6 +145,18 @@ async function startTriple(client, tour) {
 /** Advances the bracket from a logged singles or triple threat match. Never throws: logging the match matters more. */
 async function advanceFromMatch(guildId, matchId, matchType, characters, winnerIdx, resultType) {
     try {
+        // 4.5: a draw counts in a round-robin block (1 point each)
+        if (resultType === 'draw' && matchType === 'singles' && characters.length === 2) {
+            return await withTransaction(async (client) => {
+                const { rows } = await client.query(
+                    `SELECT tm.*, t.name AS tname FROM tournament_matches tm JOIN tournaments t ON t.id = tm.tournament_id
+                     WHERE t.guild_id = $1 AND t.status = 'active' AND tm.round = 0 AND tm.winner_id IS NULL AND NOT tm.is_draw
+                       AND ((tm.a_id = $2 AND tm.b_id = $3) OR (tm.a_id = $3 AND tm.b_id = $2)) LIMIT 1 FOR UPDATE OF tm`, [guildId, characters[0].id, characters[1].id]);
+                if (!rows[0]) return null;
+                const res = await RR().recordBlock(client, { ...rows[0] }, null, { matchId });
+                return { ...res, name: rows[0].tname, round: `Block ${RR().letter(rows[0].block)}` };
+            });
+        }
         const size = { singles: 2, triple_threat: 3 }[matchType];
         if (!size || characters.length !== size || resultType !== 'decisive' || winnerIdx.length !== 1) return null;
         const ids = characters.map((c) => String(c.id));
@@ -150,7 +165,7 @@ async function advanceFromMatch(guildId, matchId, matchType, characters, winnerI
             // the bracket match with exactly these wrestlers (in any order)
             const { rows } = await client.query(
                 `SELECT tm.*, t.name AS tname, t.format FROM tournament_matches tm JOIN tournaments t ON t.id = tm.tournament_id
-                 WHERE t.guild_id = $1 AND t.status = 'active' AND tm.winner_id IS NULL AND tm.a_id IS NOT NULL AND tm.b_id IS NOT NULL
+                 WHERE t.guild_id = $1 AND t.status = 'active' AND tm.winner_id IS NULL AND NOT tm.is_draw AND tm.a_id IS NOT NULL AND tm.b_id IS NOT NULL
                    AND (SELECT array_agg(x ORDER BY x) FROM unnest(ARRAY[tm.a_id, tm.b_id, tm.c_id]) x WHERE x IS NOT NULL)
                      = (SELECT array_agg(y ORDER BY y) FROM unnest($2::bigint[]) y)
                  ORDER BY tm.round LIMIT 1 FOR UPDATE OF tm`, [guildId, ids]);
@@ -159,7 +174,7 @@ async function advanceFromMatch(guildId, matchId, matchType, characters, winnerI
             await client.query(`UPDATE tournament_matches SET match_id = $2 WHERE id = $1`, [tm.id, matchId]);
             const { rows: mx } = await client.query(`SELECT MAX(round)::int AS r FROM tournament_matches WHERE tournament_id = $1`, [tm.tournament_id]);
             const res = await placeWinner(client, { ...tm, match_id: matchId }, winner);
-            return { ...res, name: tm.tname, round: roundName(tm.round, mx[0].r, tm.format === 'triple'), winnerId: winner };
+            return { ...res, name: tm.tname, round: tm.round === 0 ? `Block ${RR().letter(tm.block)}` : roundName(tm.round, mx[0].r, tm.format === 'triple'), winnerId: winner };
         });
     } catch (err) {
         console.error('Could not advance tournament:', err.message);
@@ -173,6 +188,7 @@ async function revertTournamentMatch(client, matchId, { bracketMatchId = null } 
         ? await client.query(`SELECT tm.*, t.status, t.title_id FROM tournament_matches tm JOIN tournaments t ON t.id = tm.tournament_id WHERE tm.id = $1`, [bracketMatchId])
         : await client.query(`SELECT tm.*, t.status, t.title_id FROM tournament_matches tm JOIN tournaments t ON t.id = tm.tournament_id WHERE tm.match_id = $1`, [matchId]);
     const tm = rows[0];
+    if (tm?.round === 0) { if (tm.winner_id || tm.is_draw) await RR().revertBlock(client, tm); return; } // 4.5
     if (!tm || !tm.winner_id) return;
     const { rows: mx } = await client.query(`SELECT MAX(round)::int AS r FROM tournament_matches WHERE tournament_id = $1`, [tm.tournament_id]);
     if (tm.round === mx[0].r) {
@@ -204,7 +220,7 @@ async function bracketData(guild, tournament) {
     const { rows } = await pool.query(
         `SELECT tm.*, a.name AS a_name, b.name AS b_name, c.name AS c_name, a.image_url AS a_img, b.image_url AS b_img, c.image_url AS c_img
          FROM tournament_matches tm LEFT JOIN characters a ON a.id = tm.a_id LEFT JOIN characters b ON b.id = tm.b_id LEFT JOIN characters c ON c.id = tm.c_id
-         WHERE tm.tournament_id = $1 ORDER BY tm.round, tm.slot`, [tournament.id]);
+         WHERE tm.tournament_id = $1 AND tm.round >= 1 ORDER BY tm.round, tm.slot`, [tournament.id]); // 4.5: round-robin blocks (round 0) aren't in the picture
     const rounds = rows.length ? Math.max(...rows.map((r) => r.round)) : 0;
     const { rows: ch } = tournament.winner_id ? await pool.query(`SELECT name, image_url FROM characters WHERE id = $1`, [tournament.winner_id]) : { rows: [] };
     const triple = isTriple(tournament);
@@ -233,8 +249,8 @@ async function bracketData(guild, tournament) {
  */
 async function matchList(tournament) {
     const { rows } = await pool.query(
-        `SELECT tm.round, tm.slot, tm.a_id, tm.b_id, tm.c_id FROM tournament_matches tm
-         WHERE tm.tournament_id = $1 AND tm.winner_id IS NULL AND tm.a_id IS NOT NULL AND tm.b_id IS NOT NULL ORDER BY tm.round, tm.slot`, [tournament.id]);
+        `SELECT tm.round, tm.slot, tm.a_id, tm.b_id, tm.c_id, tm.block FROM tournament_matches tm
+         WHERE tm.tournament_id = $1 AND tm.winner_id IS NULL AND NOT tm.is_draw AND tm.a_id IS NOT NULL AND tm.b_id IS NOT NULL ORDER BY tm.round, tm.slot`, [tournament.id]);
     if (!rows.length) return null;
     const { rows: mx } = await pool.query(`SELECT MAX(round)::int AS r FROM tournament_matches WHERE tournament_id = $1`, [tournament.id]);
     const ids = [...new Set(rows.flatMap((r) => [r.a_id, r.b_id, r.c_id]).filter(Boolean).map(String))];
@@ -252,7 +268,8 @@ async function matchList(tournament) {
     const lines = [`📣 **${tournament.name}** · ${DIVISION_LABELS[tournament.division] || tournament.division} · matches to play`];
     let round = null, n = 0;
     for (const r of rows) {
-        if (r.round !== round) { round = r.round; n = 0; lines.push(`__${roundName(r.round, mx[0].r, isTriple(tournament))}__`); }
+        const head = r.round === 0 ? `Block ${RR().letter(r.block)}` : roundName(r.round, mx[0].r, isTriple(tournament)); // 4.5
+        if (head !== round) { round = head; n = 0; lines.push(`__${head}__`); }
         const names = [r.a_id, r.b_id, r.c_id].filter(Boolean);
         lines.push(`**${++n}.** ${names.map(who).join(' vs ')}${names.length === 3 ? ' _(Triple Threat)_' : ''}`);
     }

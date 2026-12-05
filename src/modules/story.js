@@ -74,7 +74,7 @@ async function hub(interaction, notice = null) {
         components: [
             row(btn('ui:sy:a:0', '💥 Angle', P), btn('ui:sy:t', '🔄 Turn'), btn('ui:sy:f', '⚖️ Fine / suspension'), btn('ui:sy:b', '💰 Bounties'), btn('ui:sy:i', '🤕 Injury storylines')),
             row(btn('ui:sy:hp', '🎞 Previously on…'), btn('ui:sy:v', '🏟 Venues'), btn('ui:sy:cm', '🎙 Commentary'), btn('ui:sy:gs', '🏆 Grand Slam'), btn('ui:oc:h', '📣 Open challenges')),
-            row(btn('ui:h:staff', '🛠 Staff'), homeRow().components[0])
+            row(btn('ui:mo:s', '📈 Momentum'), btn('ui:pe:l', '🎪 PLEs'), btn('ui:h:staff', '🛠 Staff'), homeRow().components[0]) // 4.5
         ]
     }, notice));
 }
@@ -93,7 +93,12 @@ async function membersScreen(interaction) {
     embed.addFields({ name: '📣 Open challenges', value: clip(challenges.length ? challenges.map((c) => `**${c.name}** (${DIVISION_LABELS[c.division] || c.division})${c.note ? `: _${clip(c.note, 80)}_` : ''}`).join('\n') : '_None right now. Issue one!_', 1024) });
     embed.addFields({ name: '💰 Bounty board', value: clip(bounties.length ? bounties.map(bountyLine).join('\n') : '_No bounties right now._', 1024) });
     if (recent.length) embed.addFields({ name: '🎬 Latest angles & news', value: clip(recent.map((e) => S.eventLine(e)).join('\n'), 1024) });
-    return show(interaction, { embeds: [embed], components: [row(btn('ui:oc:h', '📣 Open challenges', P)), homeRow()], allowedMentions: NO_MENTIONS });
+    // 4.5: who's hot, and the next PLE
+    const hot = await require('../utils/momentum').hotList(guildId, { limit: 5 });
+    if (hot.length) embed.addFields({ name: '📈 Hot list', value: clip(hot.map((r, i) => `${i === 0 ? '🔥' : `${i + 1}.`} **${r.name}**: ${r.m}`).join('\n'), 1024) });
+    const ple = await require('./league').homeLine(guildId);
+    if (ple) embed.addFields({ name: '🎪 Next PLE', value: ple });
+    return show(interaction, { embeds: [embed], components: [row(btn('ui:oc:h', '📣 Open challenges', P), btn('ui:mo:p', '🎤 Cut a promo', G), btn('ui:mo:hl:all', '📈 Hot list'), btn('ui:pe:l', '🎪 PLEs')), homeRow()], allowedMentions: NO_MENTIONS });
 }
 const bountyLine = (b) => `💰 **${b.name}**: ${S.REWARDS[b.reward_kind]?.emoji || '🎁'} ${S.REWARDS[b.reward_kind]?.label || b.reward_kind}${b.reward_text ? ` (${clip(b.reward_text, 80)})` : ''}`;
 
@@ -284,8 +289,15 @@ async function bountyClaim(client, guildId, id, winnerId, by) {
     if (!rowCount) throw new UserError('That bounty was already closed.');
     await require('../utils/audit').logAudit(guildId, by, 'bounty_claimed', { target: b.name, winner: w.name });
     const R = S.REWARDS[b.reward_kind] || {};
-    const posted = await S.postNews(client, guildId, { embeds: [S.newsEmbed('💰 BOUNTY CLAIMED!', `**${w.name}** took down **${b.name}** and claimed the bounty: ${R.emoji || '🎁'} **${R.label || b.reward_kind}**${b.reward_text ? `\n_${b.reward_text}_` : ''}`, S.COLORS.gold)] });
-    return `✅ ${w.name} claimed the bounty on ${b.name}. ${S.postedNote(posted)}`;
+    let extra = '';
+    if (b.reward_kind === 'momentum') { // 4.5: a momentum bounty pays out in momentum
+        const M = require('../utils/momentum');
+        const pts = (await M.settings(guildId)).bounty;
+        await M.award(guildId, w.id, pts, 'bounty', { reason: `Claimed the bounty on ${b.name}`, ref: `bounty:${b.id}`, by });
+        extra = ` (+${pts} momentum)`;
+    }
+    const posted = await S.postNews(client, guildId, { embeds: [S.newsEmbed('💰 BOUNTY CLAIMED!', `**${w.name}** took down **${b.name}** and claimed the bounty: ${R.emoji || '🎁'} **${R.label || b.reward_kind}**${extra}${b.reward_text ? `\n_${b.reward_text}_` : ''}`, S.COLORS.gold)] });
+    return `✅ ${w.name} claimed the bounty on ${b.name}${extra}. ${S.postedNote(posted)}`;
 }
 
 // =================================================================== 🤕 injury storylines (opt-in)

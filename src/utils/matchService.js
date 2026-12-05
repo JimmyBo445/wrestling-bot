@@ -236,6 +236,7 @@ async function logMatch(input) {
     };
     require('./aiDrafts').afterMatch(guildId, out); // 3.22: title change / upset → AI draft for staff (only when AI is set up)
     require('./titlePosts').afterMatch(guildId, out); // 4.4: #ANDNEW / #ANDSTILL / #1 CONTENDER / bounty prompts
+    await require('./momentum').onMatch(guildId, out); // 4.5: winners get momentum
     return out;
 }
 
@@ -329,6 +330,7 @@ async function undoMatch(guildId, matchId, actor) {
         await client.query(`DELETE FROM matches WHERE id = $1`, [matchId]);
         return { match, parts };
     });
+    await require('./momentum').onUndo(matchId); // 4.5: the momentum from it goes too
     await logAudit(guildId, actor, 'match_undone', {
         matchId, matchType: summary.match.match_type, participants: summary.parts.map((p) => p.name), effect: summary.match.title_effect?.type || null
     });

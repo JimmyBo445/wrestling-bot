@@ -8,7 +8,10 @@ const { handleInteraction } = require('./interactionHandler');
 const { registerCommands } = require('./registerCommands');
 
 // GuildMessages (3.10): lets the menu post move back to the bottom when people chat. It never reads message text.
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages] });
+// 4.5: typed promos in the promo channel count for momentum only when MESSAGE_CONTENT=true is set on Railway AND the
+// "Message Content Intent" is switched on for the bot in the Discord Developer Portal (otherwise Discord refuses to log in).
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages,
+    ...(process.env.MESSAGE_CONTENT === 'true' ? [GatewayIntentBits.MessageContent] : [])] });
 client.commands = new Collection();
 
 const commandsPath = path.join(__dirname, 'commands');
@@ -51,7 +54,10 @@ client.on(Events.GuildCreate, async (guild) => {
 });
 
 client.on(Events.InteractionCreate, (interaction) => handleInteraction(client, interaction));
-client.on(Events.MessageCreate, (message) => { try { require('./utils/menuPost').onMessage(client, message); } catch (_) { /* never matters */ } });
+client.on(Events.MessageCreate, (message) => {
+    try { require('./utils/menuPost').onMessage(client, message); } catch (_) { /* never matters */ }
+    require('./modules/league').onMessage(client, message); // 4.5: typed promos (never throws)
+});
 client.on(Events.MessageDelete, (message) => { try { require('./utils/menuPost').onDelete(client, message); } catch (_) { /* never matters */ } });
 
 process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));

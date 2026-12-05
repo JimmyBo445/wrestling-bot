@@ -18,6 +18,6 @@ module.exports = {
     async execute(interaction) {
         const go = interaction.options?.getString?.('go');
         if (go) return require('../modules/hub').openSection(interaction, go);
-        return respond(interaction, { ...homePayload(interaction, interaction.guild?.name), flags: EPHEMERAL });
+        return respond(interaction, { ...(await require('../modules/menus').homeWithCountdown(interaction)), flags: EPHEMERAL }); // 4.5: PLE countdown
     }
 };

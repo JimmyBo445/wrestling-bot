@@ -280,6 +280,23 @@ async function seed() {
     for (const c of [W.ldRey, W.ldDragon]) await run('booking', 'signup-add', { signup: ls, character: c }, A);
     await click('ui:ch:s:roster_luchaderpy', { ...A, kind: 'channel', values: ['ldch'], private: true });
     await click('ui:ch:s:lucha_card', { ...A, kind: 'channel', values: ['ldcard'], private: true });
+    // 4.4 / 4.5: story, a round robin (one in setup, one running), momentum, a promo, a PLE with a qualifier
+    await f.pool.query(`UPDATE guilds SET ai_news_channel_id = 'newsch', ai_promo_channel_id = 'promoch', commentary_channel_id = 'boothch' WHERE guild_id = $1`, [G]);
+    for (const nm of ['Round Robin (setup)', 'G1 Climax']) {
+        await run('tournament', 'create', { name: nm, division: 'mens', first_round: 'round_robin' }, A);
+        const tid = (await f.pool.query(`SELECT id FROM tournaments WHERE name = $1`, [nm])).rows[0].id;
+        const { rows: men } = await f.pool.query(`SELECT c.id FROM characters c JOIN users u ON u.id = c.owner_id WHERE c.division = 'mens' AND c.status = 'approved' AND NOT u.is_placeholder ORDER BY c.id DESC LIMIT 6`);
+        for (const m of men) await run('tournament', 'add', { tournament: tid, wrestler1: String(m.id) }, A);
+        if (nm === 'G1 Climax') await run('tournament', 'start', { tournament: tid }, A);
+    }
+    const M = require('../src/utils/momentum');
+    await M.award(G, W.ace, 12, 'staff', { by: 'admin1' });
+    await M.savePromo(G, { id: W.bolt, name: 'Bolt' }, 'u2', 'x'.repeat(10) + ' This is a long promo for the crawler to find. '.repeat(6));
+    await f.pool.query(`INSERT INTO bounties (guild_id, target_id, reward_kind, created_by) VALUES ($1, $2, 'momentum', 'admin1')`, [G, W.cruz]);
+    await f.pool.query(`INSERT INTO open_challenges (guild_id, challenger_id, note) VALUES ($1, $2, 'Anybody')`, [G, W.dax]);
+    const { rows: [ple] } = await f.pool.query(`INSERT INTO ples (guild_id, name, show_date, brands, created_by) VALUES ($1, 'WrestleMania', CURRENT_DATE + 7, '{raw,smackdown}', 'admin1') RETURNING id`, [G]);
+    await f.pool.query(`INSERT INTO ple_qualifiers (ple_id, label) VALUES ($1, 'Ladder match spot')`, [ple.id]);
+    await f.pool.query(`INSERT INTO story_events (guild_id, kind, subtype, character_ids, body, created_by) VALUES ($1, 'angle', 'runin', ARRAY[$2::bigint, $3::bigint], 'Ace attacked Bolt', 'admin1')`, [G, W.ace, W.bolt]);
     return W;
 }
 

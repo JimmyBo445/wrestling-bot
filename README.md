@@ -23,6 +23,7 @@ servers at once. Everything is saved permanently in Postgres.
 | **Booking** | `/booking request` · `/booking signups` (🔎 Suggest opponents; staff: open, list, close, finish, add, remove) |
 | **Teams & tournaments** | `/team create` · `/team view` · `/tournament create` · `/tournament view` (staff buttons on each screen) |
 | **Story (4.4)** | `/staff` → 📂 More → 🎭 Story: 💥 angles, 🔄 turns, ⚖️ fines & suspensions, 💰 bounties, 🤕 injury storylines (opt-in), 🎞 Previously on…, 🏟 venues, 🎙 commentary, 🏆 Grand Slam · Card extras: 🎟 Extras on a card match · Members: `/fnlw` → 📂 More → 🎭 Storylines (📣 open challenges, bounty board) |
+| **League (4.5)** | `/tournament create first_round:Round robin` · Momentum: `/fnlw` → 📂 More → 🎭 Storylines (🎤 Cut a promo, 📈 Hot list); staff: 🎭 Story → 📈 Momentum · `/staff` → 📂 More → 🎪 PLE planner |
 | **Feuds & contracts** | `/feud` (`feud:` to open one) · `/contract` (`wrestler:` to open one; staff: 📨 offer, 💵 bonuses) |
 | **Directory** | `/directory page:` roster list, roster cards, Hall of Fame, injury report |
 | **Admin** | `/admin pending` · `/admin panel` (channels, rules, staff role, history channel, newsletter, staff report, monthly awards, audit log, settings, backups, 📌 menu post, 📈 bot usage) · `/admin data` (spreadsheet import) |
@@ -86,6 +87,13 @@ See `UPDATE-GUIDE.md`. In short: copy the new files over the old folder, then `g
 | `DATABASE_SSL` | no | `false` if the database refuses SSL |
 | `ANTHROPIC_API_KEY` | for AI | Turns on the AI features (Lil Jimmy, Breaking News, Catch me up). From console.anthropic.com. |
 | `AI_MODEL` | no | Which Claude model writes (default `claude-sonnet-5-5`; `claude-haiku-5-5` is cheaper) |
+
+### Typed promos (optional)
+By default, promos count for momentum when they're cut with 🎤 **Cut a promo**. If you also want promos people simply type in the promo channel to count:
+1. Discord Developer Portal → your bot → **Bot** → switch on **Message Content Intent**.
+2. On Railway, add the variable `MESSAGE_CONTENT` = `true` and redeploy.
+
+Do step 1 first. If the variable is set but the intent is off, Discord won't let the bot log in. A typed promo counts for a player's only wrestler, or for the wrestler whose name the promo starts with.
 
 ## Manual fallbacks
 `npm run migrate` applies database upgrades by hand; `npm run deploy` registers slash commands by hand. Both need `DATABASE_URL`/`DISCORD_TOKEN` in a local `.env` (use the database's **public** address on your own computer). You normally never need them.

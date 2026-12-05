@@ -20,8 +20,9 @@ const data = new SlashCommandBuilder()
         .addStringOption((o) => o.setName('name').setDescription('e.g. King of the Ring').setRequired(true).setMaxLength(50))
         .addStringOption((o) => o.setName('division').setDescription('Division').setRequired(true).addChoices(...DIVS))
         .addStringOption((o) => o.setName('title').setDescription('Optional: the winner is crowned champion of this singles title').setRequired(false).setAutocomplete(true))
-        .addStringOption((o) => o.setName('first_round').setDescription('First round: one-on-one (default) or triple threats (winners then go one-on-one)').setRequired(false)
-            .addChoices({ name: 'One-on-one', value: 'singles' }, { name: 'Triple threats (e.g. 12 wrestlers: 4 triple threats, semi-finals, final)', value: 'triple' })))
+        .addStringOption((o) => o.setName('first_round').setDescription('Format: one-on-one bracket (default), triple-threat first round, or round robin').setRequired(false)
+            .addChoices({ name: 'One-on-one', value: 'singles' }, { name: 'Triple threats (e.g. 12 wrestlers: 4 triple threats, semi-finals, final)', value: 'triple' },
+                { name: 'Round robin (blocks: win 2, draw 1, loss 0; block winners meet in a final)', value: 'round_robin' })))
     .addSubcommand((s) => {
         s.setName('add').setDescription('[Admin] Add wrestlers to a tournament that has not started').addStringOption((o) => tourOpt(o));
         s.addStringOption((o) => o.setName('wrestler1').setDescription('Wrestler').setRequired(true).setAutocomplete(true));
@@ -41,6 +42,14 @@ const data = new SlashCommandBuilder()
 
 async function sendBracket(interaction, tour, extra = {}) {
     const buffer = await renderBracketCard(await T.bracketData(interaction.guild, tour));
+    // 4.5: a round robin shows its block tables above the knockout picture
+    const RR = require('../utils/roundRobin');
+    if (RR.isRR(tour) && tour.status !== 'signup') {
+        const tables = await RR.standings(pool, tour.id);
+        const e = new EmbedBuilder().setColor(0xE8BF4A).setTitle(`🏟 ${tour.name}: block standings`).setDescription('Win 2 · draw 1 · loss 0 · ties: head-to-head. Each block winner goes to the knockout below.');
+        for (const b of tables) e.addFields({ name: `Block ${b.letter}`, value: RR.tableText(b).slice(0, 1024), inline: tables.length <= 2 });
+        extra = { ...extra, embeds: [...(extra.embeds || []), e] };
+    }
     // 3.5: while it's running, the bracket post has a staff-only button to decide matches
     const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
     const components = tour.status === 'active' || extra.active
@@ -98,13 +107,13 @@ module.exports = {
                 if (title.is_tag_title) throw new UserError('Tournaments are for singles wrestlers, so pick a singles title.');
                 if (title.division !== division) throw new UserError(`The **${title.name}** belongs to a different division.`);
             }
-            const format = interaction.options.getString('first_round') === 'triple' ? 'triple' : 'singles'; // 3.18
+            const format = ['triple', 'round_robin'].includes(interaction.options.getString('first_round')) ? interaction.options.getString('first_round') : 'singles'; // 3.18 / 4.5
             const { rows } = await pool.query(
                 `INSERT INTO tournaments (guild_id, name, division, title_id, created_by, format) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
                 [guildId, interaction.options.getString('name').trim(), division, title?.id || null, interaction.user.id, format]);
             await logAudit(guildId, interaction.user.id, 'tournament_created', { id: rows[0].id, format });
             const fake = { format };
-            return respond(interaction, { content: `🏟️ Tournament **${interaction.options.getString('name').trim()}** created${title ? ` (the winner becomes ${title.name} champion)` : ''}${format === 'triple' ? ', with a **triple-threat first round**' : ''}. Add ${T.minFor(fake)} to ${T.maxFor(fake)} wrestlers and start it from \`/tournament view\`.${format === 'triple' ? ' Before you start, 🎯 Pick first-round matches lets you choose who is in which triple threat.' : ''}` });
+            return respond(interaction, { content: `🏟️ Tournament **${interaction.options.getString('name').trim()}** created${title ? ` (the winner becomes ${title.name} champion)` : ''}${format === 'triple' ? ', with a **triple-threat first round**' : format === 'round_robin' ? ' as a **round robin** (2 blocks; win 2, draw 1, loss 0; the block winners meet in the final)' : ''}. Add ${T.minFor(fake)} to ${T.maxFor(fake)} wrestlers and start it from \`/tournament view\`.${format === 'triple' ? ' Before you start, 🎯 Pick first-round matches lets you choose who is in which triple threat.' : format === 'round_robin' ? ' Before you start, 🎯 Pick blocks lets you choose 2 or 4 blocks and who is in each.' : ''}` });
         }
 
         if (sub === 'add' || sub === 'remove') {
@@ -138,7 +147,9 @@ module.exports = {
             await logAudit(guildId, interaction.user.id, 'tournament_started', { id: tour.id, entrants: res.entrants });
             const fresh = (await pool.query(`SELECT * FROM tournaments WHERE id = $1`, [tour.id])).rows[0];
             return interaction.editReply(await sendBracket(interaction, fresh, {
-                content: res.triple
+                content: res.roundRobin
+                    ? `🏟️ **${tour.name}** is on! ${res.entrants} wrestlers in ${res.blocks} blocks (${res.blockSizes.map((n, i) => `${require('../utils/roundRobin').letter(i + 1)}: ${n}`).join(', ')}), ${res.blockMatches} block matches. Win 2, draw 1, loss 0. Each block winner goes to the ${res.blocks === 2 ? 'final' : 'semi-finals'}. Log the matches with \`/match log\` or your card and the tables update by themselves.`
+                    : res.triple
                     ? `🏟️ **${tour.name}** is on! ${res.entrants} wrestlers. First round: ${[res.triples && `${res.triples} triple threat${res.triples === 1 ? '' : 's'}`, res.singles && `${res.singles} singles match${res.singles === 1 ? '' : 'es'}`, res.byes && `${res.byes} bye${res.byes === 1 ? '' : 's'}`].filter(Boolean).join(', ')}. The winners then go one-on-one. Log each match with \`/match log\` (Triple Threat for the first round) or through your card, and the bracket advances by itself.`
                     : `🏟️ **${tour.name}** is on! ${res.entrants} wrestlers, ${res.rounds} round${res.rounds === 1 ? '' : 's'}${res.byes ? `, ${res.byes} bye${res.byes === 1 ? '' : 's'}` : ''}. Log each match with \`/match log\` (or through your card) and the bracket advances by itself.`
             }));
@@ -177,7 +188,8 @@ module.exports = {
             const fresh = (await pool.query(`SELECT * FROM tournaments WHERE id = $1`, [tour.id])).rows[0];
             await interaction.deferReply();
             return interaction.editReply(await sendBracket(interaction, fresh, {
-                content: res.finished ? `🏆 **${res.winnerName}** wins **${tour.name}**!${res.crowned ? ` They are the new **${res.crowned}** champion.` : ''}` : `Advanced to the ${res.nextRound}.`
+                content: res.finished ? `🏆 **${res.winnerName}** wins **${tour.name}**!${res.crowned ? ` They are the new **${res.crowned}** champion.` : ''}`
+                    : res.roundRobin ? `✅ Win recorded in Block ${res.block}.${res.blockDone ? ` Block ${res.block} is finished: **${res.blockWinner}** goes to the knockout!` : ''}` : `Advanced to the ${res.nextRound}.`
             }));
         }
 

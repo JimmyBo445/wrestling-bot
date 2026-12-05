@@ -26,7 +26,7 @@ async function showFacts(guildId, brand) {
 
     // a few stats to work in: winners' records and current win streaks, title defenses
     const { rows: people } = await pool.query(
-        `SELECT DISTINCT c.id, c.name, c.alignment FROM match_participants mp JOIN characters c ON c.id = mp.character_id WHERE mp.match_id = ANY($1::bigint[])`, [ids]);
+        `SELECT DISTINCT c.id, c.name, c.alignment, c.popularity FROM match_participants mp JOIN characters c ON c.id = mp.character_id WHERE mp.match_id = ANY($1::bigint[])`, [ids]);
     const { getStreaks } = require('./streaks');
     const stats = [];
     for (const p of people.slice(0, 16)) {
@@ -35,7 +35,8 @@ async function showFacts(guildId, brand) {
              FROM match_participants mp JOIN matches m ON m.id = mp.match_id WHERE mp.character_id = $1 AND m.result_type = 'decisive'`, [p.id]);
         const s = await getStreaks(p.id).catch(() => null);
         const streak = s && s.current >= 3 ? `, on a ${s.current}-match ${s.direction === 'W' ? 'winning' : 'losing'} streak` : '';
-        stats.push(`${p.name}${p.alignment ? ` (${p.alignment})` : ''}: ${r.w}-${r.l}${streak}`);
+        const star = require('./momentum').starLabel(p.popularity); // 4.5: popular wrestlers are treated as bigger stars
+        stats.push(`${p.name}${p.alignment ? ` (${p.alignment}${star ? `, ${star}` : ''})` : star ? ` (${star})` : ''}: ${r.w}-${r.l}${streak}`);
     }
     const { rows: defenses } = await pool.query(
         `SELECT t.name, tr.defenses FROM matches m JOIN titles t ON t.id = m.title_id JOIN title_reigns tr ON tr.id = (m.title_effect->>'reign_id')::bigint

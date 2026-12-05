@@ -13,7 +13,8 @@ const KIND_LABEL = {
     announce: 'Lil Jimmy announcement', news: 'Breaking News', card: 'Lil Jimmy announces the card',
     title: 'Title change', upset: 'Big upset', question: 'After-show discussion question', wotw: 'Wrestler of the Week',
     dirt: 'The Dirtsheets', mailbag: 'Mailbag answer', segment: 'Backstage segment', weekly: 'FNLW Weekly', reaction: 'Lil Jimmy reacts', hype: 'Lil Jimmy hypes a rivalry',
-    commentary: 'Commentary recap', previously: 'Previously on… hype package' // 4.4
+    commentary: 'Commentary recap', previously: 'Previously on… hype package', // 4.4
+    presser: 'PLE press conference' // 4.5
 };
 
 // What the AI is asked to do for each kind. The facts follow.
@@ -32,6 +33,7 @@ const ASK = {
     mailbag: 'A member sent this question to your mailbag. Answer it in your voice in 2 to 4 sentences. Never promise a match, title shot or decision; if it needs one, say you\'ll look into it in a fun way.',
     commentary: 'The show below just finished. Recap it as your commentary team (facts below).',
     previously: 'Write the "Previously on FNLW..." hype package for this rivalry from the facts below.',
+    presser: 'Write the press conference for this PLE as a scene: you host it and ask the wrestlers on the card pointed questions; they answer in character (match their alignment and bios, 1 or 2 lines each). Format each line as **Name:** what they say. 12 to 20 lines. Never say who will win.',
     wotw: 'Crown the Wrestler of the Week. The first wrestler listed has the best week. Name them, say why using their record, and give a shout-out to one runner-up. Keep it short.'
 };
 
@@ -87,6 +89,7 @@ async function cutItems(guildId, id, picks) {
 function channelFor(g, voice) {
     if (String(voice).startsWith('booth_')) return g.commentary_channel_id; // 4.4
     if (voice === 'previously') return g.ai_news_channel_id || g.ai_gm_channel_id;
+    if (voice === 'jj') return g.ai_promo_channel_id || g.ai_gm_channel_id; // 4.5: press conferences
     if (voice === 'dirt') return g.ai_dirt_channel_id;
     if (voice === 'scene') return g.ai_promo_channel_id || g.ai_gm_channel_id;
     if (voice === 'weekly') return g.ai_weekly_channel_id || g.ai_gm_channel_id;
@@ -103,6 +106,7 @@ function publicEmbed(d) {
     else if (d.voice === 'weekly') e.setTitle('📺 FNLW WEEKLY').setFooter({ text: 'This week in FNLW' });
     else if (String(d.voice).startsWith('booth_')) e.setTitle(`🎙 ${v.name}${d.extra?.venue ? ` · Live from ${d.extra.venue}` : ''}`).setFooter({ text: v.title }); // 4.4
     else if (d.voice === 'previously') e.setTitle('🎞 PREVIOUSLY ON FNLW…');
+    else if (d.kind === 'presser') e.setTitle('🎤 PRESS CONFERENCE').setFooter({ text: 'Hosted by Jimmy Jefferson' });
     else e.setAuthor({ name: `${v.emoji} ${v.name} · ${v.title}` });
     if (d.kind === 'mailbag') {
         e.setTitle(`📬 Lil Jimmy's Mailbag${d.official ? ' · ✅ OFFICIAL' : ''}`);
@@ -135,7 +139,7 @@ async function staffPayload(d, notice = null) {
     }
     embed.setFooter({ text: `Nothing is posted until staff press ✅. ${ch ? 'It will post in the channel below.' : 'No channel is set for this yet.'}` });
     const other = d.voice === 'news' ? '👔 Write as Lil Jimmy' : '🚨 Write as Breaking News';
-    const canSwitch = !['dirt', 'mailbag', 'segment', 'weekly', 'commentary', 'previously'].includes(d.kind);
+    const canSwitch = !['dirt', 'mailbag', 'segment', 'weekly', 'commentary', 'previously', 'presser'].includes(d.kind);
     if (d.kind === 'mailbag' && d.extra?.question) embed.setDescription(`**Question:** ${d.extra.question}\n\n${d.body || '_empty_'}`);
     return {
         content: [notice, ch ? `Posts in <#${ch}>.` : '⚠️ Pick a channel first: 🛠 Staff → 🤖 AI & Lil Jimmy.'].filter(Boolean).join('\n'),

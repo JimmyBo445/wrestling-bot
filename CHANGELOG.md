@@ -1,5 +1,45 @@
 # Changelog
 
+## 4.5.0 — League systems
+**🏟 Round-robin tournaments**
+- `/tournament create` → format **Round robin**. Wrestlers are split into blocks (2 blocks → final, or 4 blocks → semi-finals and a final).
+- 🎯 **Pick blocks** before it starts. Anyone you don't place is drawn into the smallest block.
+- Everyone in a block wrestles everyone else once: **win 2, draw 1, loss 0**. Ties are broken by head-to-head, then wins.
+- Logged matches (including draws) update the tables by themselves. 🏁 Decide a match has a **Draw** button for block matches.
+- When a block is finished, its winner goes into the knockout. Undoing a result takes them back out (until the knockout match is played).
+- The tournament screen shows the block tables above the knockout picture.
+
+**📈 Momentum**
+- **Earned from:**
+  - 🎤 **Cut a promo**: 🎭 Storylines → 🎤. Posted in the promo channel as your wrestler.
+  - 📱 social posts and 🎤 answering interviews.
+  - Wins (title match wins count more).
+- **It slowly fades:** half of it is gone every 14 days.
+- **Anti-abuse defaults:**
+  - promos need at least 200 characters and must be 6 hours apart to earn points
+  - at most 15 a day from talking
+  - no copy-paste
+  - staff can change every number (🎭 Story → 📈 Momentum → ⚙️).
+- **📈 Hot list** for everyone (all or per division), and momentum on each wrestler's page.
+- **Staff:** ➕/➖ change someone's momentum (for things done outside the bot), 🏅 **Promo of the Week** (announced, +10), and 🎯 **Title-shot hints** (top momentum per title who aren't champion or #1 contender).
+- A 💰 bounty with the **Momentum** reward now pays out momentum.
+- Undoing a match takes its momentum back.
+- Typed promos in the promo channel count only if the bot can read messages. See the README.
+
+**🎪 PLE planner** (🛠 Staff → 📂 More → 🎪 PLE planner)
+- Name, date and brands. A **countdown** shows on Home and in 🎭 Storylines.
+- 🏁 **Qualifiers board**: add qualifiers and set who won each.
+- 🎯 **#1 contenders** for the PLE's divisions.
+- 🏆 **Champions check**: ✅ defending · 🟡 on the card but not defending · ❌ not booked yet.
+- 📣 **Announce new matches**: posts "Official for <PLE>" in the news channel, only the matches not announced yet.
+- 🎤 **Press conference**: Jimmy Jefferson hosts. It's an AI draft staff check first.
+- 📅 **Make it the show**: the brands' next show gets the PLE's name and date.
+
+**Wrestler pages**
+- 📋 **Character sheet**: hometown / billed from and height & weight (both optional), on the story form, plus signature moves on the page.
+- 🔒 **Only the player and staff see:** 🚫 missed matches (no-shows / walkovers, tracking only) and 🔄 how many times the player switched characters (count only, no limit).
+- ⭐ **Popularity** (1–100, staff only): set it in 🛠 Staff on a wrestler. The commentary booths and press conferences treat popular wrestlers as bigger stars, and title-shot hints show it.
+
 ## 4.4.0 — Story & presentation
 Things now happen *between* the matches. The card looks exactly the same; extras show where the stipulation goes.
 
