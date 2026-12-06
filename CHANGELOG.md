@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.8.0 — 🃏 Trading cards
+- Every wrestler has a **trading card**: a front and a back, posted as two pictures.
+- **Each division has its own front design**: Men's = framed window with flames · Women's = chrome stars · Custom = neon light trails · Custom Women's = synthwave sunset · LuchaDerpy = old-school lucha libre poster. All with the FNLW logo, the division and a **set number** (e.g. 023/120, in the order wrestlers joined).
+- **The back** has the stats: overall, face/heel, who plays them, record + win % + last 5, every title (with 2x/3x and tag team names, current ones in gold), Legacy and Hall of Fame, finisher and signatures, billed from / height & weight / debut / bio, rivals (most-faced, with the record against them) and big moments (longest reign, title defenses, PLE record, biggest win).
+- **Where:** 🃏 Trading card on a wrestler's stats screen in `/fnlw`, under `/character profile`, on the `/directory` roster pages, or ping `@FNLW card Cody`.
+- The button shows it to you first, with **📣 Post it in this channel** to show everyone. The ping posts it straight away.
+
 ## 4.7.3 — Lil Jimmy talks back
 - Lil Jimmy can be a little R-rated now: crude jokes and some swearing now and then, and if someone cusses at him, he cusses right back (promo-style trash talk). Polite questions still get mostly clean answers.
 - Hard limits stay: no slurs or insults about race, religion, gender, sexuality, disability or looks; nothing sexual or graphic; no threats; trash talk aims at the wrestler, not the real person.

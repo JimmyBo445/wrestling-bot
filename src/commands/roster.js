@@ -36,7 +36,8 @@ async function buildRosterPage(guild, { division, index, includeRetired, userId 
     const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(customId(division, i - 1, includeRetired, userId)).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(ids.length < 2),
         new ButtonBuilder().setCustomId(`roster_count_${i}`).setLabel(`${i + 1} / ${ids.length}`).setStyle(ButtonStyle.Primary).setDisabled(true),
-        new ButtonBuilder().setCustomId(customId(division, i + 1, includeRetired, userId)).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(ids.length < 2)
+        new ButtonBuilder().setCustomId(customId(division, i + 1, includeRetired, userId)).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(ids.length < 2),
+        new ButtonBuilder().setCustomId(`ui:tc:${ids[i]}`).setLabel('🃏 Trading card').setStyle(ButtonStyle.Secondary) // 4.8
     );
     return {
         content: `**${DIVISION_LABELS[division]} roster** · A to Z · ${i + 1} of ${ids.length}`,

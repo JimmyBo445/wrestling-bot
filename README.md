@@ -23,6 +23,7 @@ servers at once. Everything is saved permanently in Postgres.
 | **Booking** | `/booking request` · `/booking signups` (🔎 Suggest opponents; staff: open, list, close, finish, add, remove) |
 | **Teams & tournaments** | `/team create` · `/team view` · `/tournament create` · `/tournament view` (staff buttons on each screen) |
 | **Story (4.4)** | `/staff` → 📂 More → 🎭 Story: 💥 angles, 🔄 turns, ⚖️ fines & suspensions, 💰 bounties, 🤕 injury storylines (opt-in), 🎞 Previously on…, 🏟 venues, 🎙 commentary, 🏆 Grand Slam · Card extras: 🎟 Extras on a card match · Members: `/fnlw` → 📂 More → 🎭 Storylines (📣 open challenges, bounty board) |
+| **Trading cards (4.8)** | 🃏 on stats / profile / roster, or `@FNLW card Cody`: a front (design per division) and a stats back |
 | **Ask @FNLW (4.7)** | ping the bot: `Miz fins`, `my matches`, `my stats`, `champions`, `Cody vs Seth`, `rules ladder`, `next PLE`, or any question for Lil Jimmy (information only) |
 | **Graphics (4.6)** | `/dreammatch` any match or #ANDNEW / #ANDSTILL / #1 CONTENDER picture · TV-style show cards (🧰 Card tools → switch Classic/TV, 🖼 Missing pictures) · #ANDNEW / #ANDSTILL / #1 CONTENDER graphics · 🛠 Manage this belt → 🖼 Belt picture |
 | **League (4.5)** | `/tournament create first_round:Round robin` · Momentum: `/fnlw` → 📂 More → 🎭 Storylines (🎤 Cut a promo, 📈 Hot list); staff: 🎭 Story → 📈 Momentum · `/staff` → 📂 More → 🎪 PLE planner |

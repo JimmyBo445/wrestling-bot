@@ -168,7 +168,7 @@ const STAT_VIEWS = [['ov', '📊 Overview'], ['hi', '📜 Recent'], ['op', '🆚
 
 function statsRows(charId, view) {
     const b = ([k, label]) => tab(`ui:sx:${charId}:${k}`, label, k === view);
-    return [row(...STAT_VIEWS.slice(0, 5).map(b)), row(...STAT_VIEWS.slice(5).map(b)), row(btn('ui:pg:st:0:all:0', '🔄 Another wrestler'), homeRow().components[0])];
+    return [row(...STAT_VIEWS.slice(0, 5).map(b)), row(...STAT_VIEWS.slice(5).map(b)), row(btn(`ui:tc:${charId}`, '🃏 Trading card'), btn('ui:pg:st:0:all:0', '🔄 Another wrestler'), homeRow().components[0])];
 }
 
 async function statsPanel(interaction, charId, view = 'ov', other = null) {

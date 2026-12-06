@@ -258,6 +258,7 @@ function help() {
         '`@FNLW my matches`: your matches on the cards',
         '`@FNLW my stats` · `@FNLW stats Cody`: record, streak, titles',
         '`@FNLW who plays Gunther`',
+        '`@FNLW card Cody`: their 🃏 trading card (front and back)',
         '`@FNLW champions`',
         '`@FNLW Cody vs Seth`: head-to-head',
         '`@FNLW rules ladder` · `@FNLW rules`: the rulebook',
@@ -442,6 +443,7 @@ function route(raw) {
     if (/^(champs|champions|championships|titles|current champions|who are the champions|who are the champs)$/.test(l)) return { kind: 'champions' };
     if ((m = l.match(/^(?:stats|record)\s+(?:for\s+|of\s+)?(.+)$/)) || (m = l.match(/^(.+?)(?:'s)?\s+(?:stats|record)$/))) return { kind: 'stats', args: [m[1]] };
     if ((m = l.match(/^(?:who plays|whois|who owns|who has)\s+(.+)$/))) return { kind: 'whoplays', args: [m[1]] };
+    if ((m = l.match(/^(?:trading card|card)\s+(?:for\s+|of\s+)?(.+)$/)) || (m = l.match(/^(.+?)(?:'s)?\s+(?:trading card|card)$/))) return { kind: 'card', args: [m[1]] };
     if ((m = l.match(/^(?:rules?|rulebook)(?:\s+(?:for|on))?(?:\s+(.+))?$/)) || (m = l.match(/^(.+?)\s+rules?$/))) return { kind: 'rules', args: [m[1] || ''] };
     if (/^(next )?(ple|ppv|pay ?per ?view|premium live event)$/.test(l) || /^when('s| is) the next (ple|ppv)$/.test(l)) return { kind: 'ple' };
     if ((m = t.match(/^(.{2,40}?)\s+(?:vs\.?|v\.?|versus)\s+(.{2,40}?)[?!.]*$/i)) && !/\s(who|what|would|should|could|can)\s/i.test(` ${t} `)) return { kind: 'h2h', args: [m[1], m[2]] };
@@ -458,7 +460,7 @@ function cooled(guildId, userId, kind, ms) {
 }
 
 /** What the bot answers for this text (no Discord message needed; used by tests). */
-async function answer(guildId, userId, text) {
+async function answer(guildId, userId, text, opts = {}) {
     const r = route(text);
     const a = r.args || [];
     switch (r.kind) {
@@ -469,6 +471,11 @@ async function answer(guildId, userId, text) {
         case 'stats': return stats(guildId, a[0]);
         case 'champions': return champions(guildId);
         case 'whoplays': return whoPlays(guildId, a[0]);
+        case 'card': { // 4.8: 🃏 trading card, posted for everyone
+            const c = await findWrestler(guildId, a[0]);
+            const guild = opts.guild || { id: guildId };
+            return { content: `🃏 **${c.name}**`, files: await require('../utils/tradingCards').cardFiles(guild, c) };
+        }
         case 'rules': return rulebook(guildId, a[0]);
         case 'ple': return nextPle(guildId);
         case 'h2h': return headToHead(guildId, a[0], a[1]);
@@ -503,7 +510,7 @@ async function onMessage(client, message) {
         let payload;
         try {
             await require('../utils/ensureGuild').ensureGuild(message.guildId).catch(() => {});
-            payload = await answer(message.guildId, message.author.id, text);
+            payload = await answer(message.guildId, message.author.id, text, { guild: message.guild });
         } catch (e) {
             if (!(e instanceof UserError)) console.error('@FNLW failed:', e);
             payload = { content: e instanceof UserError ? e.message : 'Something went wrong looking that up. Try again in a bit.' };
