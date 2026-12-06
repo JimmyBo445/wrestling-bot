@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.7.1 — Belts on the match cards
+- Title matches on the 📺 TV cards now show the **belt picture already uploaded for that title** (🛠 Manage this belt → 🖼 Belt picture, or `/title-extras belt-image`), in the middle between the two sides. In 3-way and bigger matches it sits just above the match name.
+- `/dreammatch match` shows it too when you pick a real title.
+- Titles with no picture look the same as before (gold title name in the band).
+
 ## 4.7.0 — Ask @FNLW
 Ping the bot with a question and it answers. **Information only**: talking to the bot can never change anything, for anyone (staff included). Bookings, titles, requests and every staff action stay on `/fnlw`, `/staff` and the commands, with their normal permission checks.
 - `@FNLW Miz fins` (or `moves`, `sigs`): finisher, signatures, overall and who plays him.

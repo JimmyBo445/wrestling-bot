@@ -100,8 +100,10 @@ async function drawMatch(interaction) {
     const title = await resolveTitle(g, interaction.options.getString('title'));
     const stip = (interaction.options.getString('stipulation') || '').trim();
     const main = interaction.options.getBoolean('main_event');
+    let titleImage = null;
+    if (title?.id) titleImage = (await pool.query(`SELECT data FROM title_images WHERE title_id = $1`, [title.id]).catch(() => ({ rows: [] }))).rows[0]?.data || null;
     const m = {
-        number: 1, label: type.label, title: title?.name || null,
+        number: 1, label: type.label, title: title?.name || null, titleImage,
         stipulation: [main ? 'Main Event' : null, stip || null].filter(Boolean).join(' · ') || null
     };
     if (type.ffa) Object.assign(m, { mode: 'ffa', entrants: picked });

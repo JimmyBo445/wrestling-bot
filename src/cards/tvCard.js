@@ -330,6 +330,24 @@ async function drawMatch(ctx, m, y, h, th, arts, logo, rand) {
         ctx.font = COND(s, 600); ctx.fillStyle = '#ffffff'; ctx.shadowColor = th.main; ctx.shadowBlur = 12;
         ctx.fillText(st, W / 2, bandY + 44); ctx.shadowBlur = 0;
     }
+    // 4.7.1: title matches show the belt (the picture uploaded for that title), between the two sides
+    const belt = m.titleImage ? arts.get(m.titleImage) : null;
+    if (belt) {
+        const b = belt.canvas;
+        let bx, by, maxW, maxH;
+        if (ffa) { maxW = 260; maxH = 95; bx = W / 2; by = bandY - 36 - maxH / 2; } // just above the match name, low in the middle
+        else {
+            const zoneTop = bandY + (stip ? 60 : 28), zoneBottom = y + h - 62;
+            maxW = 330; maxH = Math.max(50, Math.min(150, zoneBottom - zoneTop));
+            bx = W / 2; by = zoneTop + Math.min(maxH, zoneBottom - zoneTop) / 2;
+        }
+        const sc = Math.min(maxW / b.width, maxH / b.height), bw2 = b.width * sc, bh2 = b.height * sc;
+        ctx.save();
+        ctx.shadowColor = 'rgba(243,207,99,0.55)'; ctx.shadowBlur = 26;
+        if (!belt.cutout) { ctx.beginPath(); ctx.rect(bx - bw2 / 2, by - bh2 / 2, bw2, bh2); ctx.clip(); }
+        ctx.drawImage(b, bx - bw2 / 2, by - bh2 / 2, bw2, bh2);
+        ctx.restore();
+    }
     if (main) { // a gold MAIN EVENT tag at the top
         ctx.font = HEAVY(26); const t = 'MAIN EVENT', tw = ctx.measureText(t).width + 34;
         ctx.fillStyle = '#e8bf4a'; ctx.fillRect(W / 2 - tw / 2, y + 14, tw, 38);
@@ -379,6 +397,13 @@ async function renderTvCard(data) {
             arts.set(u, a);
         }
     }));
+
+    // belt pictures (Buffers from title_images), trimmed the same way as renders
+    for (const m of data.matches) {
+        if (!m?.titleImage || arts.has(m.titleImage)) continue;
+        const img = await require('@napi-rs/canvas').loadImage(m.titleImage).catch(() => null);
+        if (img) arts.set(m.titleImage, prepare(img));
+    }
 
     const small = await asset(th.logo);
     for (let i = 0; i < n; i++) {

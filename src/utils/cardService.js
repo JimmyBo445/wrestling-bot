@@ -388,6 +388,10 @@ async function buildShowData(guild, draft) {
     const titleIds = [...new Set(matches.flatMap((m) => [m.title_id, m.contender_title_id]).filter(Boolean))];
     const { rows: titles } = titleIds.length ? await pool.query(`SELECT id, name FROM titles WHERE id = ANY($1::bigint[])`, [titleIds]) : { rows: [] };
     const titleName = new Map(titles.map((t) => [String(t.id), t.name]));
+    // 4.7.1: the belt pictures uploaded for titles (🛠 Manage this belt → 🖼 Belt picture / /title-extras belt-image)
+    const beltIds = [...new Set(matches.map((m) => m.title_id).filter(Boolean))];
+    const { rows: beltRows } = beltIds.length ? await pool.query(`SELECT title_id, data FROM title_images WHERE title_id = ANY($1::bigint[])`, [beltIds]).catch(() => ({ rows: [] })) : { rows: [] };
+    const beltPic = new Map(beltRows.map((r) => [String(r.title_id), r.data]));
 
     const member = (id) => {
         const c = byId.get(String(id));
@@ -402,7 +406,8 @@ async function buildShowData(guild, draft) {
             // 3.20: a #1 contender match says so where the stipulation goes
             // 4.4: plus main event, eliminator, open challenge and special guest roles (same place, so the card looks the same)
             stipulation: require('./cardExtras').line(m, titleName.get(String(m.contender_title_id)), { short: true }),
-            title: m.title_id ? titleName.get(String(m.title_id)) || null : null
+            title: m.title_id ? titleName.get(String(m.title_id)) || null : null,
+            titleImage: m.title_id ? beltPic.get(String(m.title_id)) || null : null
         };
         if (!config) continue;
         if (config.winnerMode === 'team') {
