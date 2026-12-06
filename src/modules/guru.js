@@ -255,6 +255,82 @@ async function reportFromScreenshot(client, guildId, userId, attachment, note) {
     return { embeds: [e], components: [row(btn(`ui:gr:rp:${tk}`, '✅ Send to staff', ButtonStyle.Success), btn(`ui:gr:rx:${tk}`, '❌ Cancel'))] };
 }
 
+
+// ------------------------------------------------------------------------------------------------ 🎨 custom wrestler helper (4.10)
+
+const drafts = new Map(); // token → { userId, division, draft, at }
+const CUSTOM_DIVS = ['custom', 'custom_womens'];
+
+/** "make me a custom wrestler: a cursed 1920s magician" → a draft (name, bio, finisher, signatures, theme) to edit and send. */
+async function customDraft(guildId, userId, idea, division = null) {
+    const ai = require('../utils/ai');
+    await ai.requireReady(guildId);
+    const t = String(idea || '').trim();
+    if (t.length < 3) throw new UserError('Tell me the idea, like `@FNLW make me a custom wrestler: a cursed 1920s magician who never speaks`.');
+    const system = [
+        'You help members of FNLW, an online WWE 2K wrestling league, create an ORIGINAL custom wrestler from their idea.',
+        'Never use the name of a real wrestler, celebrity or existing copyrighted character. Keep it fun and wrestling-flavoured.',
+        'Reply with ONLY one line of JSON:',
+        '{"name": "<max 30 chars>", "division": "custom" (male) or "custom_womens" (female), "alignment": "face|heel|neutral", "bio": "<one punchy line, max 115 chars>",',
+        ' "finisher": "<max 35 chars>", "signatures": ["<2-3 moves, each max 30 chars>"], "billed_from": "<max 40 chars>", "catchphrase": "<max 70 chars>",',
+        ' "theme_idea": "<the kind of entrance music, max 80 chars; describe a style, never name a copyrighted song>", "look": "<2K appearance ideas: attire, colours, mask, max 160 chars>"}'
+    ].join('\n');
+    const raw = await ai.write({ guildId, feature: 'custom_draft', userId, system, prompt: `Idea: ${clip(t, 500)}${division ? `\nDivision: ${division}` : ''}`, maxTokens: 500 });
+    let d;
+    try { d = JSON.parse(String(raw).match(/\{[\s\S]*\}/)?.[0] || ''); } catch (_) { d = null; }
+    if (!d?.name) throw new UserError('Lil Jimmy came up blank on that one. Try describing the idea a little differently.');
+    d.division = CUSTOM_DIVS.includes(division) ? division : CUSTOM_DIVS.includes(d.division) ? d.division : 'custom';
+    if (!['face', 'heel', 'neutral'].includes(String(d.alignment).toLowerCase())) d.alignment = null; else d.alignment = d.alignment.toLowerCase();
+    d.name = clip(d.name, 40); d.bio = d.bio ? clip(d.bio, 120) : null; d.finisher = d.finisher ? clip(d.finisher, 40) : null;
+    d.signatures = (Array.isArray(d.signatures) ? d.signatures : String(d.signatures || '').split(',')).map((x) => clip(String(x).trim(), 40)).filter(Boolean).slice(0, 4);
+    let taken = false;
+    try { await require('../utils/characterUtils').assertNameFree(guildId, d.name); } catch (_) { taken = true; }
+    const tk = token();
+    drafts.set(tk, { userId, division: d.division, draft: d, at: Date.now() });
+    for (const [k, v] of drafts) if (Date.now() - v.at > 2 * 3600000) drafts.delete(k);
+    const e = new EmbedBuilder().setColor(0xF39C12).setAuthor({ name: '🎨 Lil Jimmy\'s custom wrestler draft' }).setTitle(d.name)
+        .setDescription([
+            `**${DIVISION_LABELS[d.division]}**${d.alignment ? ` · ${d.alignment}` : ''}${d.billed_from ? ` · from ${d.billed_from}` : ''}`,
+            d.bio ? `_${d.bio}_` : null,
+            '',
+            d.finisher ? `**Finisher:** ${d.finisher}` : null,
+            d.signatures.length ? `**Signatures:** ${d.signatures.join(', ')}` : null,
+            d.catchphrase ? `**Catchphrase:** "${clip(d.catchphrase, 80)}"` : null,
+            d.theme_idea ? `**Entrance music idea:** ${clip(d.theme_idea, 90)}` : null,
+            d.look ? `**2K look:** ${clip(d.look, 170)}` : null,
+            taken ? '\n⚠️ That name is already taken here, so change it in the form.' : null
+        ].filter((x) => x !== null).join('\n'))
+        .setFooter({ text: 'Press 🆕 to open the form with this filled in: change anything, add a picture, and send it to staff.' });
+    return { embeds: [e], components: [row(btn(`ui:mk:dd:${tk}`, '🆕 Make this wrestler', ButtonStyle.Success), btn('ui:mk:i', '🎲 Another idea'))] };
+}
+const takeDraft = (tk) => drafts.get(tk) || null;
+
+// ------------------------------------------------------------------------------------------------ 🌐 translate (4.10)
+
+const EN = new Set('the a an and or but to of in on at for with is are was were be been it this that you your i me my we our he she they them his her not do does did have has had will would can just so if all what who how when where why from by as up out about get got like no yes im dont its'.split(' '));
+/** True when a text probably isn't English (cheap check before asking Claude). */
+function looksForeign(text) {
+    const t = String(text || '');
+    const letters = t.match(/\p{L}/gu) || [];
+    if (letters.length < 12) return false;
+    const nonLatin = letters.filter((ch) => !/[a-z]/i.test(ch)).length;
+    if (nonLatin / letters.length > 0.25) return true;
+    const words = t.toLowerCase().match(/[a-z']+/g) || [];
+    if (words.length < 5) return false;
+    return words.filter((w) => EN.has(w.replace(/'/g, ''))).length / words.length < 0.12;
+}
+
+/** Translates text into English (or another language). Returns null if it's already in that language. */
+async function translate(guildId, userId, text, to = 'English') {
+    const ai = require('../utils/ai');
+    await ai.requireReady(guildId);
+    const out = await ai.write({ guildId, feature: 'translate', userId, maxTokens: 900,
+        system: `You translate messages from an online wrestling league's Discord into ${to}. Keep the tone, swearing, slang and wrestling terms; keep wrestler names as they are. If the text is already in ${to}, reply with exactly: ALREADY. Output only the translation.`,
+        prompt: clip(text, 3500) });
+    const r = String(out || '').trim();
+    return !r || /^ALREADY\.?$/i.test(r) ? null : r;
+}
+
 // ------------------------------------------------------------------------------------------------ buttons
 
 async function handle(interaction) {
@@ -292,4 +368,4 @@ async function handle(interaction) {
     throw new UserError('That button is from an older version.');
 }
 
-module.exports = { KINDS, handle, touch, lastSeen, missedFacts, tapeData, tapePoster, promoDraft, signUp, requestMoves, reportFromScreenshot, _pendingReports: pendingReports };
+module.exports = { KINDS, handle, touch, customDraft, takeDraft, looksForeign, translate, lastSeen, missedFacts, tapeData, tapePoster, promoDraft, signUp, requestMoves, reportFromScreenshot, _pendingReports: pendingReports };

@@ -260,6 +260,7 @@ function help() {
         '`@FNLW who plays Gunther`',
         '`@FNLW card Cody`: their 🃏 trading card (front and back)',
         '`@FNLW what did I miss` · `@FNLW help me with a promo about Seth`',
+        '`@FNLW make me a custom wrestler: a cursed 1920s magician` · reply to any message with `@FNLW translate`',
         '`@FNLW sign me up with Cody` · `@FNLW request finishers for Miz: …` · `@FNLW report this` (with your 2K result screenshot)',
         'Reply to any of my answers to ask a follow-up.',
         '`@FNLW champions`',
@@ -317,6 +318,7 @@ const JIMMY_ASK_RULES = [
     '- Hard limits, even when cussing: no slurs or insults about race, religion, gender, sexuality, disability or looks; nothing sexual or graphic; no threats; no real-life personal info about anyone; no medical/legal/money advice beyond a joke; stay out of real-world politics and religion (joke your way out). Trash-talk the wrestler/kayfabe, not the real person.',
     '- No predictions about who will win upcoming FNLW matches (people got hurt by that before): dodge with a GM line.',
     '- "How do I…" questions: answer in a sentence or two AND add the matching shortcut button with add_button.',
+    '- Language: answer in the same language the member wrote in (Spanish → Spanish, etc.). Keep wrestler and title names as they are.',
     '- Short: 1 to 6 sentences, Discord style. No headings. Don\'t wrap the answer in quotes.'
 ].join('\n');
 
@@ -470,6 +472,10 @@ function route(raw) {
     const l = t.toLowerCase().replace(/[?!.]+$/, '');
     let m;
     if (!l || /^(help|commands|what can (you|u) do|menu)$/.test(l)) return { kind: 'help' };
+    // 4.10: 🎨 custom wrestler ideas · 🌐 translate (reply to a message with "@FNLW translate")
+    if ((m = l.match(/^translate(?: (?:this|that|it|pls|please))?(?: (?:to|into) ([a-z ]{3,20}))?$/))) return { kind: 'translate', args: [m[1] ? m[1].trim().replace(/\b\w/g, (x) => x.toUpperCase()) : 'English'] };
+    if ((m = t.match(/^(?:help me |can you |pls |please )?(?:make|create|design|build|invent|come up with)(?: me)?(?: an?)?(?: new)? custom (?:wrestler|character|superstar|gimmick)(?: idea)?(?: for me)?\s*[:\-,]?\s*([\s\S]*)$/i))
+        || (m = t.match(/^(?:custom )?(?:wrestler|character|gimmick) ideas?\s*[:\-]\s*([\s\S]+)$/i))) return { kind: 'customidea', args: [m[1].trim()] };
     // 4.9 member actions + extras
     if (/^(what did i miss|what('s| have i| did i) (missed|miss)|catch me up|what happened while i was (gone|away))$/.test(l)) return { kind: 'missed' };
     if (/\bpromo\b/.test(l) && /\b(help|write|draft|make|give|cut|need)\b/.test(l)) return { kind: 'promo', args: [t] };
@@ -538,6 +544,14 @@ async function answer(guildId, userId, text, opts = {}) {
                 .setFooter({ text: 'Just a draft. Make it yours, then post it with 🎤 Cut a promo to earn momentum.' })],
             components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ui:mo:p').setLabel('🎤 Cut a promo').setStyle(ButtonStyle.Secondary))] };
         }
+        case 'customidea': return require('./guru').customDraft(guildId, userId, a[0]);
+        case 'translate': {
+            const src = String(opts.refText || '').trim();
+            if (!src) return { content: '🌐 Reply to the message you want translated and ping me with `translate` (or `translate to Spanish`).' };
+            const tr = await require('./guru').translate(guildId, userId, src, a[0]);
+            if (!tr) return { content: `🌐 That's already in ${a[0]}.` };
+            return { embeds: [new EmbedBuilder().setColor(0x3498DB).setAuthor({ name: `🌐 Translated to ${a[0]}` }).setDescription(clip(tr, 4000))] };
+        }
         case 'signup': return require('./guru').signUp(opts.client, guildId, userId, a[0]);
         case 'movesreq': return require('./guru').requestMoves(opts.client, guildId, userId, a[0], a[1], a[2]);
         case 'report': return require('./guru').reportFromScreenshot(opts.client, guildId, userId, opts.image || null, a[0].replace(/^(report|log)\s+\S+(\s+\S+)?/i, '').trim());
@@ -582,7 +596,7 @@ async function threadOf(client, message) {
     return out;
 }
 
-const AI_KINDS = new Set(['ai', 'missed', 'promo', 'report']);
+const AI_KINDS = new Set(['ai', 'missed', 'promo', 'report', 'customidea', 'translate']);
 
 /** messageCreate hook. Never throws. */
 async function onMessage(client, message) {
@@ -600,6 +614,11 @@ async function onMessage(client, message) {
         }
         if (text === null) return;
         const r = route(text);
+        let refText = null;
+        if (r.kind === 'translate' && message.reference?.messageId) { // 4.10: translate the message this replies to (anyone's)
+            const ref = await message.fetchReference().catch(() => null);
+            if (ref) refText = ref.author?.id === client.user?.id ? botText(ref) : String(ref.content || '');
+        }
         // a follow-up that isn't one of the fixed lookups goes to Lil Jimmy with the thread
         const kind = AI_KINDS.has(r.kind) ? 'ai' : 'lookup';
         const wait = cooled(message.guildId, message.author.id, kind, kind === 'ai' ? AI_COOLDOWN_MS : LOOKUP_COOLDOWN_MS);
@@ -609,7 +628,7 @@ async function onMessage(client, message) {
         let payload;
         try {
             await require('../utils/ensureGuild').ensureGuild(message.guildId).catch(() => {});
-            payload = await answer(message.guildId, message.author.id, text, { guild: message.guild, client, history, image });
+            payload = await answer(message.guildId, message.author.id, text, { guild: message.guild, client, history: r.kind === 'translate' ? [] : history, image, refText });
         } catch (e) {
             if (!(e instanceof UserError)) console.error('@FNLW failed:', e);
             payload = { content: e instanceof UserError ? e.message : 'Something went wrong looking that up. Try again in a bit.' };

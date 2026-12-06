@@ -136,12 +136,14 @@ async function saveCharacterImage(characterId, buffer, client = pool) {
         [characterId, buffer, typeOf(buffer)]);
     try { require('../cards/faceFrame').forget(`db:${characterId}`); } catch (_) { /* cards not loaded */ }
     cache.delete(`db:${characterId}`);
+    await client.query(`DELETE FROM picture_checks WHERE character_id = $1`, [characterId]).catch(() => {}); // 4.10: check it again
     return `db:${characterId}`;
 }
 
 async function deleteCharacterImage(characterId, client = pool) {
     await client.query(`DELETE FROM character_images WHERE character_id = $1`, [characterId]);
     cache.delete(`db:${characterId}`);
+    await client.query(`DELETE FROM picture_checks WHERE character_id = $1`, [characterId]).catch(() => {});
     try { require('../cards/faceFrame').forget(`db:${characterId}`); } catch (_) { /* cards not loaded */ }
 }
 

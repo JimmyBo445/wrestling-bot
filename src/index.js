@@ -59,6 +59,7 @@ client.on(Events.MessageCreate, (message) => {
     require('./modules/league').onMessage(client, message); // 4.5: typed promos (never throws)
     require('./modules/ask').onMessage(client, message); // 4.7: @FNLW questions (information only, never throws)
 });
+client.on(Events.GuildMemberAdd, (member) => require('./modules/welcome').onJoin(client, member)); // 4.10: 👋 welcome post (never throws)
 client.on(Events.MessageDelete, (message) => { try { require('./utils/menuPost').onDelete(client, message); } catch (_) { /* never matters */ } });
 
 process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));

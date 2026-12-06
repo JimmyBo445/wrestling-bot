@@ -506,7 +506,11 @@ async function handleCard(interaction, a, b, c) {
             ? [...by].map(([d, ns]) => `**${DIVISION_LABELS[d] || d}** (${ns.length}): ${ns.join(', ')}`)
             : ['🎉 Every approved wrestler has a picture.'];
         const text = [`🖼 **Wrestlers with no picture: ${rows.length}**`, 'They show as a silhouette on the cards. Owners add one with 🙋 My wrestlers → ✏️ Edit; a PNG render with a see-through background looks best.', '', ...lines].join('\n');
-        return show(interaction, { content: text.length > 1900 ? `${text.slice(0, 1880)}\n…and more` : text, embeds: [], files: [], components: [row(btn(`ui:ct:h:${brand}`, '◀ Card tools'))] });
+        return show(interaction, { content: text.length > 1900 ? `${text.slice(0, 1880)}\n…and more` : text, embeds: [], files: [], components: [row(btn(`ui:ct:h:${brand}`, '◀ Card tools'), btn(`ui:ct:bp:${brand}`, '✂️ Pictures with a background'))] });
+    }
+    if (a === 'bp') { // 4.10: pictures the cards can't cut out (not a see-through PNG)
+        return require('../utils/panelKit').open(interaction, async () => ({ content: await require('./pictures').backgroundText(interaction.guildId),
+            components: [row(btn(`ui:ct:h:${brand}`, '◀ Card tools'), btn(`ui:ct:mp:${brand}`, '🖼 Missing pictures'))] }));
     }
     if (a === 'st') { // 4.6: card picture style, for every show
         const style = c === 'classic' ? 'classic' : 'tv';

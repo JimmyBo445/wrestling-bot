@@ -131,30 +131,31 @@ const MAKE_DIVISIONS = ['custom', 'custom_womens']; // 3.12: Men's and Women's c
 
 function makeStart(interaction) {
     return show(interaction, {
-        content: '🆕 **Make a custom wrestler.** Which division?\n💡 _Next is a short form. Only the **name** is required: finisher, face/heel, bio and a picture are optional, and you can add them later. Staff approve it and you get a DM._\n_Want a Men\'s or Women\'s wrestler instead? Press 🙋 Request a character._',
+        content: '🆕 **Make a custom wrestler.** Which division?\n💡 _Next is a short form. Only the **name** is required: finisher, face/heel, bio and a picture are optional, and you can add them later. Staff approve it and you get a DM._\n🎨 _No idea yet? Press **Ideas from Lil Jimmy**, describe a vibe, and he drafts the whole wrestler for you._\n_Want a Men\'s or Women\'s wrestler instead? Press 🙋 Request a character._',
         embeds: [],
-        components: withHome([row(...MAKE_DIVISIONS.map((d) => btn(`ui:mk:d:${d}`, DIVISION_LABELS[d], P)), btn('ui:rq:h:mw', '🙋 Request a character'))])
+        components: withHome([row(...MAKE_DIVISIONS.map((d) => btn(`ui:mk:d:${d}`, DIVISION_LABELS[d], P)), btn('ui:mk:i', '🎨 Ideas from Lil Jimmy'), btn('ui:rq:h:mw', '🙋 Request a character'))])
     });
 }
-function makeForm(division) {
+function makeForm(division, pre = null, tk = null) { // 4.10: pre = Lil Jimmy's draft to start from
     // 4.3: labelled fields that say "optional", a face/heel menu, and the picture uploads right in the form
     const { LabelBuilder, FileUploadBuilder } = require('discord.js');
     const text = (id, opts = {}) => {
         const t = new TextInputBuilder().setCustomId(id).setStyle(opts.long ? TextInputStyle.Paragraph : TextInputStyle.Short).setRequired(Boolean(opts.required)).setMaxLength(opts.max || 100);
         if (opts.placeholder) t.setPlaceholder(opts.placeholder);
+        if (pre?.[id]) t.setValue(String(pre[id]).slice(0, opts.max || 100));
         return t;
     };
     const label = (l, d) => { const x = new LabelBuilder().setLabel(l); if (d) x.setDescription(d); return x; };
     const align = new StringSelectMenuBuilder().setCustomId('alignment').setPlaceholder('Face, heel or neutral').setRequired(false).setMinValues(0).setMaxValues(1)
-        .addOptions({ label: 'Face (good guy)', value: 'face', emoji: '😇' }, { label: 'Heel (bad guy)', value: 'heel', emoji: '😈' }, { label: 'Neutral', value: 'neutral', emoji: '😐' });
-    return new ModalBuilder().setCustomId(`ui:mkm:${division}`).setTitle(clip(`New ${DIVISION_LABELS[division]} wrestler`, 45)).addLabelComponents(
+        .addOptions([{ label: 'Face (good guy)', value: 'face', emoji: '😇' }, { label: 'Heel (bad guy)', value: 'heel', emoji: '😈' }, { label: 'Neutral', value: 'neutral', emoji: '😐' }].map((o) => ({ ...o, default: pre?.alignment === o.value })));
+    return new ModalBuilder().setCustomId(`ui:mkm:${division}${tk ? `:${tk}` : ''}`).setTitle(clip(`New ${DIVISION_LABELS[division]} wrestler`, 45)).addLabelComponents(
         label('Wrestler name').setTextInputComponent(text('name', { required: true, max: 40 })),
         label('Finisher (optional)').setTextInputComponent(text('finisher', { max: 40 })),
         label('Face or heel? (optional)').setStringSelectMenuComponent(align),
         label('Short bio or gimmick (optional)').setTextInputComponent(text('bio', { max: 120, long: true })),
         label('Picture (optional)', 'Upload character art. You can add it later too.').setFileUploadComponent(new FileUploadBuilder().setCustomId('picture').setRequired(false).setMaxValues(1)));
 }
-async function makeSubmit(interaction, division) {
+async function makeSubmit(interaction, division, tk = null) {
     const f = (k) => { try { return String(interaction.fields.getTextInputValue(k) || '').trim(); } catch (_) { return ''; } };
     if (!MAKE_DIVISIONS.includes(division)) throw new UserError('Men\'s and Women\'s characters can\'t be made, only requested. Press 🙋 Request a character.');
     let alignment = null;
@@ -169,6 +170,15 @@ async function makeSubmit(interaction, division) {
     try {
         const out = await capture(interaction, 'character', 'submit', { name: f('name'), division, finisher: f('finisher') || null, alignment, bio: f('bio') || null, image_url: f('image_url') || null, picture });
         content = out.content || `**${f('name')}** was sent to staff.`;
+        // 4.10: the rest of Lil Jimmy's draft (moves, hometown, catchphrase) goes onto the new wrestler too
+        const d = tk ? require('./guru').takeDraft(tk) : null;
+        if (d && d.userId === interaction.user.id && !/^⚠️/.test(content)) {
+            const x = d.draft;
+            await pool.query(
+                `UPDATE characters SET signatures = COALESCE(signatures, $3), billed_from = COALESCE(billed_from, $4), catchphrase = COALESCE(catchphrase, $5)
+                 WHERE id = (SELECT id FROM characters WHERE guild_id = $1 AND lower(name) = lower($2) AND status = 'pending' ORDER BY id DESC LIMIT 1)`,
+                [interaction.guildId, f('name'), x.signatures?.length ? x.signatures.join(', ') : null, x.billed_from ? String(x.billed_from).slice(0, 60) : null, x.catchphrase ? String(x.catchphrase).slice(0, 80) : null]).catch(() => {});
+        }
     } catch (e) { if (!(e instanceof UserError)) throw e; content = `⚠️ ${e.message}`; }
     return show(interaction, { content: `${content}\nYou can follow it in 📨 My requests.`, embeds: [], components: withHome(back) });
 }
@@ -569,6 +579,25 @@ async function handle(interaction, parts) {
     const [, kind, a, b, c] = parts;
     if (kind === 'mr') return handleRequests(interaction, a, b, c);
     if (kind === 'mk') {
+        if (a === 'i') { // 4.10: 🎨 describe an idea, Lil Jimmy drafts the wrestler
+            if (!interaction.isModalSubmit?.()) {
+                return interaction.showModal(new ModalBuilder().setCustomId('ui:mk:i').setTitle('🎨 Ideas from Lil Jimmy').addComponents(new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId('idea').setLabel('Describe your wrestler idea').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(400)
+                        .setPlaceholder('A cursed 1920s magician who never speaks / a tiny luchadora with a huge ego / a heel lawyer…'))));
+            }
+            let idea = '';
+            try { idea = interaction.fields.getTextInputValue('idea'); } catch (_) { idea = ''; }
+            await interaction.deferReply({ flags: 64 });
+            let p;
+            try { p = await require('./guru').customDraft(interaction.guildId, interaction.user.id, idea); } catch (e) { if (!(e instanceof UserError)) throw e; p = { content: `⚠️ ${e.message}` }; }
+            return interaction.editReply(p);
+        }
+        if (a === 'dd') { // the 🆕 Make this wrestler button under a draft
+            const d = require('./guru').takeDraft(b);
+            if (!d) throw new UserError('That draft expired. Ask Lil Jimmy for a new one.');
+            if (d.userId !== interaction.user.id) throw new UserError('That\'s someone else\'s draft. Press 🎨 Ideas from Lil Jimmy for your own.');
+            return interaction.showModal(makeForm(d.division, d.draft, b));
+        }
         if (a !== 'd') return makeStart(interaction);
         if (!MAKE_DIVISIONS.includes(b)) throw new UserError('Men\'s and Women\'s characters can\'t be made, only requested. Press 🙋 Request a character.');
         return interaction.showModal(makeForm(b));
@@ -577,7 +606,7 @@ async function handle(interaction, parts) {
     if (kind === 'sw') return handleSwitch(interaction, a, b, c);
     if (kind === 'rqm') return requestList(interaction, a, b, 0, searchText(interaction));
     if (kind === 'swm') return switchList(interaction, a, 0, searchText(interaction));
-    if (kind === 'mkm') return makeSubmit(interaction, a);
+    if (kind === 'mkm') return makeSubmit(interaction, a, b || null);
     if (kind === 'mp') return handleMenu(interaction, a);
     if (kind === 'us') return usagePanel(interaction, a);
     if (kind === 'ov') return overallForm(interaction, a);

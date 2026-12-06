@@ -450,6 +450,9 @@ async function whoisPayload(interaction, { ownerId = null, characterId = null, m
         if (actions && (owner || isAdmin(interaction))) {
             const acts = [btn(`ui:mw:e:${focus.id}`, '✏️ Edit details'), btn(`ui:mw:s:${focus.id}`, '📖 Story & moves'), btn(`ui:mw:p:${focus.id}`, '🖼 Picture')];
             if (isAdmin(interaction)) acts.push(btn(`ui:ws:v:${focus.id}`, '🛠 Staff', ButtonStyle.Danger)); // 3.5: retire, transfer, division…
+            else if (owner && focus.image_url) { // 4.10: a picture with a background → staff can cut it out
+                try { if (await require('./pictures').status(focus) === 'background') acts.push(require('./pictures').askButton(focus.id)); } catch (_) { /* no check */ }
+            }
             components.push(row(...acts));
         }
         if (owner && focus.status === 'approved') { // 3.23 📱 post · 4.0 📢 team statement · 3.7 report · 3.10 requests
@@ -592,7 +595,8 @@ async function handle(interaction) {
 
     if (kind === 'h') return handleHome(interaction, parts[2], parts[3]);
     if (kind === 'tc') return require('../utils/tradingCards').handleButton(interaction, parts[2], parts[3]); // 4.8: 🃏 trading cards
-    if (kind === 'gr') return require('./guru').handle(interaction); // 4.9: @FNLW confirmations and staff approvals
+    if (kind === 'gr') return require('./guru').handle(interaction);
+    if (kind === 'pc') return require('./pictures').handle(interaction); // 4.10: ✂️ cut-outs and 📥 downloads // 4.9: @FNLW confirmations and staff approvals
     if (kind === 'go') {
         // 4.3: a "More…" dropdown → open the screen that option stands for, exactly like its button
         const list = GO_LISTS[parts[2]];

@@ -730,8 +730,12 @@ async function editModal(interaction, what, charId) {
             { id: 'height_weight', label: 'Height & weight (optional)', max: 40, value: c.height_weight, placeholder: '6\'4", 250 lbs' },
             { id: 'story', label: 'Story (shown on the Story page)', long: true, max: 1500, value: c.lore }]));
     }
-    return interaction.showModal(modal(`ui:md:cp:${c.id}`, `${c.name}: picture`, [
-        { id: 'image_url', label: 'Picture link (https), or - to remove it', required: true, max: 400, placeholder: 'To upload a file instead, use /character picture' }]));
+    // 4.10: upload the picture right in the form (or paste a link)
+    const { LabelBuilder, FileUploadBuilder } = require('discord.js');
+    const link = new TextInputBuilder().setCustomId('image_url').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(400).setPlaceholder('https://… (or - to remove the picture)');
+    return interaction.showModal(new ModalBuilder().setCustomId(`ui:md:cp:${c.id}`).setTitle(clip(`${c.name}: picture`, 45)).addLabelComponents(
+        new LabelBuilder().setLabel('Upload a picture').setDescription('A PNG render with a see-through background looks best.').setFileUploadComponent(new FileUploadBuilder().setCustomId('pic').setRequired(false).setMaxValues(1)),
+        new LabelBuilder().setLabel('…or a picture link (optional)').setTextInputComponent(link)));
 }
 
 /** Builds the edit options: only what changed; a field emptied by the user becomes "-" (clear). */
@@ -794,15 +798,16 @@ const CHANNELS = [
     ['roster_custom', 'Live roster: Custom', 'roster_channel_custom'], ['roster_custom_womens', "Live roster: Custom Women's", 'roster_channel_custom_womens'],
     ['roster_luchaderpy', 'Live roster + standings: 🟣 LuchaDerpy', 'roster_channel_luchaderpy'], ['lucha_card', '🟣 LuchaDerpy show card', 'luchaderpy_card_channel_id'], // 3.15
     // 4.4
-    ['news', '📰 News & announcements (#ANDNEW, angles, turns, bounties)', 'ai_news_channel_id'], ['commentary', '🎙 Commentary booth recaps', 'commentary_channel_id']];
+    ['news', '📰 News & announcements (#ANDNEW, angles, turns, bounties)', 'ai_news_channel_id'], ['commentary', '🎙 Commentary booth recaps', 'commentary_channel_id'],
+    ['welcome', '👋 Welcome new members (Lil Jimmy greets them)', 'welcome_channel_id']]; // 4.10
 
 async function channelsPanel(interaction, notice = null) {
     requireAdmin(interaction, 'change bot channels');
     return open(interaction, async () => {
         const p = await capture(interaction, 'admin', 'channels');
         // 4.4: the two new channels aren't in /admin channels, so say where they are here
-        const { rows: [g] } = await pool.query(`SELECT ai_news_channel_id, ai_gm_channel_id, commentary_channel_id FROM guilds WHERE guild_id = $1`, [interaction.guildId]);
-        const extra = `**📰 News & announcements:** ${g?.ai_news_channel_id ? `<#${g.ai_news_channel_id}>` : g?.ai_gm_channel_id ? `<#${g.ai_gm_channel_id}> _(Lil Jimmy's channel)_` : '_not set_'}\n**🎙 Commentary:** ${g?.commentary_channel_id ? `<#${g.commentary_channel_id}>` : '_not set_'}`;
+        const { rows: [g] } = await pool.query(`SELECT ai_news_channel_id, ai_gm_channel_id, commentary_channel_id, welcome_channel_id FROM guilds WHERE guild_id = $1`, [interaction.guildId]);
+        const extra = `**📰 News & announcements:** ${g?.ai_news_channel_id ? `<#${g.ai_news_channel_id}>` : g?.ai_gm_channel_id ? `<#${g.ai_gm_channel_id}> _(Lil Jimmy's channel)_` : '_not set_'}\n**🎙 Commentary:** ${g?.commentary_channel_id ? `<#${g.commentary_channel_id}>` : '_not set_'}\n**👋 Welcome:** ${g?.welcome_channel_id ? `<#${g.welcome_channel_id}>` : '_off_'}`;
         if (p.embeds?.[0]?.data) p.embeds[0] = EmbedBuilder.from(p.embeds[0]).addFields({ name: '4.4 channels', value: extra });
         else p.content = [p.content, extra].filter(Boolean).join('\n');
         return withNotice({ ...p, components: withHome([select('ui:ch:k', 'Change where the bot posts…', CHANNELS.map(([value, label]) => ({ label, value }))), row(btn('ui:ad:h', '◀ Staff'), btn('ui:h:staff', '🛠 Staff'))]) }, notice);
@@ -830,6 +835,10 @@ async function setChannel(interaction, key, channelId) {
         else if (key === 'lucha_card') { // 3.15
             await pool.query(`UPDATE guilds SET luchaderpy_card_channel_id = $2 WHERE guild_id = $1`, [interaction.guildId, channelId || null]);
             notice = channelId ? `📣 Posting the LuchaDerpy card now sends it to <#${channelId}>.` : 'The LuchaDerpy card is posted where you press 📣 Post again.';
+        }
+        else if (key === 'welcome') { // 4.10
+            await pool.query(`UPDATE guilds SET welcome_channel_id = $2 WHERE guild_id = $1`, [interaction.guildId, channelId || null]);
+            notice = channelId ? `👋 Lil Jimmy will welcome new members in <#${channelId}>. Questions go to ${require('./welcome').contactsOf((await pool.query(`SELECT welcome_contacts FROM guilds WHERE guild_id = $1`, [interaction.guildId])).rows[0]).map((id) => `<@${id}>`).join(' or ')}.` : '👋 The welcome message is off.';
         }
         else if (key === 'news' || key === 'commentary') { // 4.4
             await pool.query(`UPDATE guilds SET ${key === 'news' ? 'ai_news_channel_id' : 'commentary_channel_id'} = $2 WHERE guild_id = $1`, [interaction.guildId, channelId || null]);
@@ -1414,7 +1423,10 @@ async function onModal(interaction, what, a, b) {
                 if (!Object.keys(values).length) return afterEdit(interaction, c.id, '✅ Saved.');
             }
         } else {
-            values = { image_url: field(interaction, 'image_url') };
+            let f = null;
+            try { const files = interaction.fields.getUploadedFiles('pic'); f = files && [...files.values()][0]; } catch (_) { f = null; }
+            if (f) return afterEdit(interaction, c.id, await run(() => capture(interaction, 'character', 'picture', { character: c.id, picture: f })));
+            values = field(interaction, 'image_url') ? { image_url: field(interaction, 'image_url') } : {};
         }
         if (!Object.keys(values).length) return afterEdit(interaction, c.id, 'Nothing changed.');
         const notice = await run(() => capture(interaction, 'character', what === 'cs' ? 'story' : 'edit', { character: c.id, ...values }));

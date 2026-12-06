@@ -195,7 +195,8 @@ module.exports = {
                     cleanText(interaction.options.getString('finisher')), require('../utils/storyUtils').themeCheck(cleanText(interaction.options.getString('entrance_theme'))), interaction.user.id]
             );
             if (upload) await pool.query(`UPDATE characters SET image_url = $1 WHERE id = $2`, [await saveCharacterImage(rows[0].id, upload), rows[0].id]);
-            await interaction.editReply({ content: `**${name}** was submitted for approval. An admin will review it.` });
+            const picNote = (upload || imageUrl) ? await require('../modules/pictures').noteFor(rows[0].id).catch(() => null) : null; // 4.10
+            await interaction.editReply({ content: `**${name}** was submitted for approval. An admin will review it.${picNote ? `\n${picNote.replace(' Or press ✂️ **Ask staff to cut it out** in 🙋 My wrestlers.', ' Once approved you can ask staff to cut it out in 🙋 My wrestlers.')}` : ''}` });
             await postPendingCard(interaction.guild, { type: 'character_submission', characterId: rows[0].id, requestedBy: interaction.user.id });
             return;
         }
@@ -359,7 +360,8 @@ module.exports = {
             await pool.query(`UPDATE characters SET ${updates.join(', ')} WHERE id = $${params.length}`, params);
             if (character.division === 'mens') await require('../utils/lucha').syncFromBase(character.id, character); // 3.15: the 🟣 version follows
             if (!mine) await logAudit(guildId, interaction.user.id, 'character_edited', { id: character.id, changed });
-            return interaction.editReply({ content: `Updated **${name?.trim() || character.name}**: ${changed.join(', ')}.` });
+            const picNote = changed.some((x) => x === 'picture' || x === 'art') ? await require('../modules/pictures').noteFor(character.id).catch(() => null) : null; // 4.10
+            return interaction.editReply({ content: `Updated **${name?.trim() || character.name}**: ${changed.join(', ')}.${picNote ? `\n${picNote}` : ''}` });
         }
 
         if (sub === 'picture') {
@@ -373,7 +375,8 @@ module.exports = {
             const upload = await readUpload(interaction);
             await pool.query(`UPDATE characters SET image_url = $1 WHERE guild_id = $3 AND (id = $2 OR base_character_id = $2)`, [await saveCharacterImage(character.id, upload), character.id, guildId]);
             if (!mine) await logAudit(guildId, interaction.user.id, 'character_edited', { id: character.id, changed: ['picture'] });
-            return interaction.editReply({ content: `Updated the picture for **${character.name}**. See it with \`/character profile\`.` });
+            const picNote = await require('../modules/pictures').noteFor(character.id).catch(() => null); // 4.10
+            return interaction.editReply({ content: `Updated the picture for **${character.name}**. See it with \`/character profile\`.${picNote ? `\n${picNote}` : ''}` });
         }
 
         if (sub === 'retire') {

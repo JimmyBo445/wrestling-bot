@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.10.0 — Welcome channel, picture helper, custom wrestler ideas, translation
+- **👋 Welcome channel:** pick it in 🛠 Staff → 📺 Channels → 👋 Welcome new members. Lil Jimmy greets every new member there with how to get started and buttons for 🙋 Get a wrestler, 🆕 Make a custom wrestler and ❓ How it works. Questions go to <@1298849753689489423> or <@688219828384694336>. Their names show in the welcome, but they don't get pinged on every join. Only the new member is pinged.
+- **✂️ Picture check:** the bot spots pictures that have a background (so the cards can't cut the wrestler out). After uploading one, the member sees a warning. In 🙋 My wrestlers they get **✂️ Ask staff to cut it out**, which sends the picture to the approval channel. Staff press **📤 Upload the cut-out**, upload the PNG right in the form, and the member gets a DM.
+- **Staff list:** Card tools → 🖼 Missing pictures → **✂️ Pictures with a background** lists every wrestler whose picture isn't a clean cut-out.
+- **🖼 Picture** in My wrestlers now lets you upload the file right in the form (no more `/character picture`).
+- **📥 Picture:** a button on every trading card and roster page sends you the picture of that wrestler as a file to save.
+- **🎨 Custom wrestler ideas:** press **🎨 Ideas from Lil Jimmy** on the 🆕 Make a custom wrestler screen (or `@FNLW make me a custom wrestler: a cursed 1920s magician`). He drafts a name, bio, finisher, signatures, hometown, catchphrase, entrance music style and 2K look. **🆕 Make this wrestler** opens the form already filled in, ready to change and send to staff.
+- **🌐 Translation:** Lil Jimmy answers in the language you write to him in. Reply to any message with `@FNLW translate` (or `translate to Spanish`). Promos written in another language automatically get an **English version** for everyone else.
+
 ## 4.9.0 — @FNLW Guru, smarter + member actions
 - **Follow-ups:** reply to any @FNLW answer to keep talking. Lil Jimmy remembers the thread (no need to ping again).
 - **Shortcut buttons:** "how do I…" answers come with a button that opens the right screen (report a match, sign up, cut a promo, my wrestlers, and more).

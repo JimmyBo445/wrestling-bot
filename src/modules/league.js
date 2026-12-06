@@ -86,12 +86,23 @@ async function promoSave(interaction, charId) {
     const full = await char(guildId, c.id);
     const embed = new EmbedBuilder().setColor(0xE67E22).setAuthor({ name: `🎤 ${c.name} cuts a promo` }).setDescription(clip(res.promo.body, 4000)).setTimestamp(new Date());
     if (/^https?:\/\//.test(full.image_url || '')) embed.setThumbnail(full.image_url);
+    const tr = await englishFor(guildId, interaction.user.id, res.promo.body); // 4.10: 🌐 a promo in another language gets an English version
+    if (tr) embed.addFields({ name: '🌐 In English', value: clip(tr, 1024) });
     const msg = await ch.send({ embeds: [embed], allowedMentions: NO_MENTIONS }).catch(() => null);
     if (msg) await pool.query(`UPDATE promos SET channel_id = $2, message_id = $3 WHERE id = $1`, [res.promo.id, ch.id, msg.id]);
     return show(interaction, {
         content: `🎤 Posted${msg ? ` in <#${ch.id}>` : ''}! ${res.points ? `📈 **+${res.points} momentum** for ${c.name}.` : `No momentum this time: ${res.why}.`}`,
         embeds: [], components: withHome([row(btn('ui:mo:hl:all', '📈 Hot list'), btn('ui:sy:m', '🎭 Storylines'))]), allowedMentions: NO_MENTIONS
     });
+}
+
+/** 4.10: English version of a promo written in another language (null when it's English, or AI is off). Never throws. */
+async function englishFor(guildId, userId, text) {
+    try {
+        const G = require('./guru');
+        if (!G.looksForeign(text)) return null;
+        return await G.translate(guildId, userId, text, 'English');
+    } catch (_) { return null; }
 }
 
 /** Typed promos in the promo channel (only when the bot can read messages: MESSAGE_CONTENT=true). Credits a player's only wrestler. */
@@ -106,6 +117,8 @@ async function onMessage(client, message) {
         if (!c) return;
         const res = await M.savePromo(message.guildId, c, message.author.id, message.content, { channelId: message.channelId, messageId: message.id });
         if (res.points) await message.react('📈').catch(() => {});
+        const tr = await englishFor(message.guildId, message.author.id, message.content); // 4.10: 🌐 translate it for everyone else
+        if (tr) await message.reply({ embeds: [new EmbedBuilder().setColor(0x3498DB).setAuthor({ name: `🌐 ${c.name}'s promo in English` }).setDescription(clip(tr, 4000))], allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
     } catch (e) { if (!(e instanceof UserError)) console.error('Typed promo failed:', e.message); }
 }
 

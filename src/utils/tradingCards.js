@@ -129,6 +129,7 @@ async function cardMessage(guild, c, { side = 'front', pub = false } = {}) {
     const flipId = `ui:tc:${c.id}:${pub ? 'p' : ''}${other === 'back' ? 'bk' : 'fr'}`;
     const buttons = [new ButtonBuilder().setCustomId(flipId).setLabel(other === 'back' ? '🔄 Flip to the back' : '🔄 Flip to the front').setStyle(ButtonStyle.Secondary)];
     if (!pub) buttons.push(new ButtonBuilder().setCustomId(`ui:tc:${c.id}:pub`).setLabel('📣 Post it in this channel').setStyle(ButtonStyle.Primary));
+    if (c.image_url || c.base_character_id) buttons.push(require('../modules/pictures').downloadButton(c.id)); // 4.10: 📥 save the picture
     return {
         content: `🃏 **${c.name}**${side === 'back' ? ' · back' : ''}`,
         files: [await cardSide(guild, c, side)],

@@ -64,8 +64,9 @@ async function buildRosterPage(guild, { division, index, includeRetired, userId,
             .setCustomId(`rosterj:${division}:${includeRetired ? 1 : 0}:${userId}`).setPlaceholder('🔤 Jump to a letter…')
             .addOptions(jumps.map((j) => ({ label: j.label, value: String(j.start), description: `Starts at ${j.first}`.slice(0, 100) })))));
         comps.push(new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`rosterf:${division}:${includeRetired ? 1 : 0}:${userId}`).setLabel('🔍 Find a wrestler').setStyle(ButtonStyle.Secondary)));
-    }
+            new ButtonBuilder().setCustomId(`rosterf:${division}:${includeRetired ? 1 : 0}:${userId}`).setLabel('🔍 Find a wrestler').setStyle(ButtonStyle.Secondary),
+            ...(rows[0].image_url || rows[0].base_character_id ? [require('../modules/pictures').downloadButton(ids[i])] : [])));
+    } else if (rows[0].image_url || rows[0].base_character_id) comps.push(new ActionRowBuilder().addComponents(require('../modules/pictures').downloadButton(ids[i])));
     return {
         content: `**${DIVISION_LABELS[division]} roster** · A to Z · ${i + 1} of ${ids.length}`,
         files: [card],
