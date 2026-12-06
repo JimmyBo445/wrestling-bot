@@ -1,6 +1,6 @@
 {
   "name": "wrestling-bot",
-  "version": "4.5.1",
+  "version": "4.6.0",
   "description": "Discord wrestling booking & stats bot",
   "main": "src/index.js",
   "type": "commonjs",
@@ -12,6 +12,9 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.53",
+    "@tensorflow/tfjs": "4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@vladmandic/face-api": "^1.7.15",
     "discord.js": "^14.15.3",
     "dotenv": "^16.4.5",
     "pg": "^8.11.5"

@@ -152,8 +152,8 @@ module.exports = {
             let buffer;
             try { buffer = await processUpload(att); } catch (err) { throw new UserError(`Picture problem: ${err.message}`); }
             await pool.query(
-                `INSERT INTO title_images (title_id, data, content_type) VALUES ($1, $2, 'image/jpeg')
-                 ON CONFLICT (title_id) DO UPDATE SET data = EXCLUDED.data, content_type = 'image/jpeg', updated_at = now()`, [title.id, buffer]);
+                `INSERT INTO title_images (title_id, data, content_type) VALUES ($1, $2, $3)
+                 ON CONFLICT (title_id) DO UPDATE SET data = EXCLUDED.data, content_type = EXCLUDED.content_type, updated_at = now()`, [title.id, buffer, require('../utils/imageUrl').typeOf(buffer)]);
             await logAudit(guildId, interaction.user.id, 'title_image_set', { title: title.name });
             return respond(interaction, { content: `Saved the belt picture for the **${title.name}**. See it with \`/championship title:\`.` });
         }

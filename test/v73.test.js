@@ -19,6 +19,8 @@ const P = (u) => ({ admin: false, user: u });
 const priv = (o) => ({ ...o, private: true });
 const q = async (sql, a) => (await f.pool.query(sql, a)).rows;
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+// 4.6: news posts now draw a graphic first, so wait until the post shows up (up to ~15s)
+const waitNews = async (re) => { for (let k = 0; k < 75 && !posts('news').some((p) => re.test(p)); k++) await wait(200); };
 const posts = (ch) => sent.filter((m) => m.channelId === ch).map((m) => [m.payload.content, ...(m.payload.embeds || []).map((e) => { const j = e.toJSON ? e.toJSON() : e.data || e; return `${j.title || ''} ${j.description || ''}`; })].join(' '));
 const comps = (m) => JSON.stringify((m.payload.components || []).map((r) => (r.toJSON ? r.toJSON() : r)));
 let lastPrompt = '';
@@ -95,7 +97,7 @@ ai.setClient(client);
     await t('🎯 the eliminator winner becomes #1 contender and a #1 CONTENDER post goes out; ⭐ not an eliminator clears it', async () => {
         const r = await logMatch({ guildId: G, matchType: 'singles', slotCharacterIds: [A, B], winnerIndex: 0, actor: 'admin1' });
         assert.strictEqual(r.effect?.kind, 'contender');
-        await wait();
+        await waitNews(/#1 CONTENDER/);
         assert.ok(posts('news').some((p) => /#1 CONTENDER[\s\S]*Cody[\s\S]*Intercontinental Championship Eliminator/.test(p)), posts('news').join('\n'));
         // clearing an eliminator also clears its #1 contender title (a plain stipulation stays)
         await svc.addMatchToCard(G, 'raw', { matchType: 'singles', characterIds: [C, D], allowTwice: true });
@@ -241,7 +243,7 @@ ai.setClient(client);
         assert.match(text(i), /Grand Slam is 1 title/);
         sent.length = 0;
         await logMatch({ guildId: G, matchType: 'singles', slotCharacterIds: [C, D], winnerIndex: 0, titleValue: US, actor: 'admin1', overrideCooldown: true });
-        await wait();
+        await waitNews(/#ANDNEW/);
         assert.ok(posts('news').some((p) => /#ANDNEW[\s\S]*Drew[\s\S]*NEW \*\*United States Championship[\s\S]*GRAND SLAM/.test(p)), posts('news').join('\n'));
         sent.length = 0;
         const r = await logMatch({ guildId: G, matchType: 'singles', slotCharacterIds: [C, A], winnerIndex: 0, titleValue: US, actor: 'admin1', overrideCooldown: true });

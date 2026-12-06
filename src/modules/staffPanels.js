@@ -386,8 +386,9 @@ async function cardTools(interaction, brand, notice = null) {
         const drafts = await svc.filledDrafts(g, brand);
         let total = 0, logged = 0;
         for (const d of drafts) { const s = await svc.getDraftMatches(d.id); total += s.length; logged += s.filter((x) => x.match_id).length; }
-        const { rows: gr } = await pool.query(`SELECT auto_recap FROM guilds WHERE guild_id = $1`, [g]);
+        const { rows: gr } = await pool.query(`SELECT auto_recap, card_style FROM guilds WHERE guild_id = $1`, [g]);
         const autoRecap = gr[0]?.auto_recap !== false;
+        const tv = (gr[0]?.card_style || 'tv') !== 'classic';
         const { rows: poll } = await pool.query(`SELECT id FROM motn_polls WHERE guild_id = $1 AND status = 'open' LIMIT 1`, [g]).catch(() => ({ rows: [] }));
         const L = BRANDS[brand];
         const embed = new EmbedBuilder().setColor(brand === 'raw' ? 0xC0392B : brand === 'luchaderpy' ? 0xA855F7 : 0x2E86DE).setTitle(`🧰 ${L} card tools`).setDescription([
@@ -395,6 +396,7 @@ async function cardTools(interaction, brand, notice = null) {
             `**Matches:** ${total} (${logged} with a result)`,
             `**Auto recap when the last match is logged:** ${autoRecap ? 'on' : 'off'}`,
             `**Match of the Night vote:** ${poll.length ? 'open' : 'none open'}`,
+            `**Card picture style:** ${tv ? '📺 TV (every match as a big panel with the renders)' : '🗂 Classic'}`,
             '',
             'Building: 🆕 starts an empty card, ⚡ books every division for you. Add single matches with `/card add`.',
             'After the show: 🧾 posts the results pictures here, ⭐ opens a Match of the Night vote here.'
@@ -402,8 +404,9 @@ async function cardTools(interaction, brand, notice = null) {
         return withNotice({ embeds: [embed], components: [
             row(btn(`ui:ct:nw:${brand}`, '🆕 New card'), btn(`ui:ct:au:${brand}`, '⚡ Auto-build', P), btn(`ui:ct:rq:${brand}`, '📨 Add a match request'), btn(`ui:ct:sc:${brand}`, '📅 Schedule'), btn(`ui:ct:up:${brand}`, '🗓 Upcoming')),
             row(btn(`ui:ct:rc:${brand}`, '🧾 Post recap here', S, !logged), btn(`ui:ct:vo:${brand}`, '⭐ Open MOTN vote here', S, !logged), btn(`ui:ct:vc:${brand}`, '🔒 Close MOTN vote', S, !poll.length),
-                btn(`ui:ct:ar:${brand}:${autoRecap ? 'off' : 'on'}`, `Auto recap: ${autoRecap ? 'on' : 'off'}`, autoRecap ? G : S)),
-            row(btn(`cardui:bk:${brand}`, `◀ Back to the ${L} card`), ...otherBrands(brand).map((x) => btn(`ui:ct:v:${x}`, `🔁 ${BRANDS[x]}`)), btn(`ui:ct:cq:${brand}`, '🗑 Clear the card', D, !total && !showRow))
+                btn(`ui:ct:ar:${brand}:${autoRecap ? 'off' : 'on'}`, `Auto recap: ${autoRecap ? 'on' : 'off'}`, autoRecap ? G : S),
+                btn(`ui:ct:st:${brand}:${tv ? 'classic' : 'tv'}`, tv ? '🗂 Switch to Classic card' : '📺 Switch to TV card')),
+            row(btn(`cardui:bk:${brand}`, `◀ Back to the ${L} card`), ...otherBrands(brand).map((x) => btn(`ui:ct:v:${x}`, `🔁 ${BRANDS[x]}`)), btn(`ui:ct:cq:${brand}`, '🗑 Clear the card', D, !total && !showRow), btn(`ui:ct:mp:${brand}`, '🖼 Missing pictures'))
         ] }, notice);
     });
 }
@@ -491,6 +494,24 @@ async function handleCard(interaction, a, b, c) {
     if (a === 'ar') {
         const r = await attempt(() => capture(interaction, 'card', 'auto-recap', { enabled: c === 'on' }));
         return cardTools(interaction, brand, r.failed ? r.content : '✅ Saved.');
+    }
+    if (a === 'mp') { // 4.6: approved wrestlers with no picture (they show as a silhouette on the cards)
+        const { DIVISION_LABELS } = require('../utils/discordHelpers');
+        const { rows } = await pool.query(
+            `SELECT c.name, c.division FROM characters c WHERE c.guild_id = $1 AND c.status = 'approved' AND c.image_url IS NULL
+             ORDER BY c.division, lower(c.name)`, [interaction.guildId]);
+        const by = new Map();
+        for (const r of rows) { if (!by.has(r.division)) by.set(r.division, []); by.get(r.division).push(r.name); }
+        const lines = rows.length
+            ? [...by].map(([d, ns]) => `**${DIVISION_LABELS[d] || d}** (${ns.length}): ${ns.join(', ')}`)
+            : ['🎉 Every approved wrestler has a picture.'];
+        const text = [`🖼 **Wrestlers with no picture: ${rows.length}**`, 'They show as a silhouette on the cards. Owners add one with 🙋 My wrestlers → ✏️ Edit; a PNG render with a see-through background looks best.', '', ...lines].join('\n');
+        return show(interaction, { content: text.length > 1900 ? `${text.slice(0, 1880)}\n…and more` : text, embeds: [], files: [], components: [row(btn(`ui:ct:h:${brand}`, '◀ Card tools'))] });
+    }
+    if (a === 'st') { // 4.6: card picture style, for every show
+        const style = c === 'classic' ? 'classic' : 'tv';
+        await pool.query(`UPDATE guilds SET card_style = $2 WHERE guild_id = $1`, [interaction.guildId, style]);
+        return cardTools(interaction, brand, style === 'tv' ? '📺 Show cards now use the **TV** style.' : '🗂 Show cards now use the **Classic** style.');
     }
     if (a === 'cq') {
         return show(interaction, { content: `Delete the whole **${L}** card? Matches that already have a result stay in the record books.`, embeds: [], files: [],

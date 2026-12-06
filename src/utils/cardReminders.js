@@ -1,6 +1,5 @@
 const { AttachmentBuilder } = require('discord.js');
 const { pool } = require('../db/pool');
-const { renderShowCard } = require('../cards/showCard');
 const svc = require('./cardService');
 const { localNow, adminChannel } = require('./titleWatch');
 const { NO_MENTIONS } = require('./discordHelpers');
@@ -24,7 +23,7 @@ async function runCardReminders(client, g, now = new Date()) {
             const payload = { content: `📅 **Tonight's card: ${svc.brandLabel(show.brand)}${show.name ? ` — ${show.name}` : ''}** (${total} match${total === 1 ? '' : 'es'}). Log results with \`/match\` as they happen.\n${await svc.describeShow(show.guild_id, show.brand)}`.slice(0, 1900), allowedMentions: NO_MENTIONS };
             if (guild && drafts.length) {
                 payload.files = [];
-                for (const d of drafts.slice(0, 4)) payload.files.push(new AttachmentBuilder(await renderShowCard(await svc.buildShowData(guild, d)), { name: `tonights-card-${d.division}.png` }));
+                for (const d of drafts.slice(0, 4)) payload.files.push(new AttachmentBuilder(await svc.renderCardPicture(guild, d), { name: `tonights-card-${d.division}.png` }));
             }
             await ch.send(payload);
         } catch (err) { console.error('Card reminder failed:', err.message); }

@@ -375,7 +375,9 @@ async function titleScreen(interaction, titleId, notice = null) {
             `SELECT COALESCE(tm.name, c.name) AS name FROM contenders co LEFT JOIN characters c ON c.id = co.character_id LEFT JOIN teams tm ON tm.id = co.team_id
              WHERE co.title_id = $1 AND co.status = 'active' LIMIT 1`, [title.id]);
         const reigns = await reignsOf(title.id);
+        const { rows: pic } = await pool.query(`SELECT 1 FROM title_images WHERE title_id = $1`, [title.id]);
         const embed = new EmbedBuilder().setColor(0xE8BF4A).setTitle(`🏆 ${title.name}`).setDescription([
+            `**Belt picture:** ${pic.length ? 'uploaded (used on the belt card and the #ANDNEW / #ANDSTILL graphics)' : '_none: the graphics draw a gold plate (🖼 Belt picture to upload one)_'}`,
             `**Champion:** ${cur ? `${reignHolderName(cur)}${cur.is_interim ? ' _(interim)_' : ''} since ${ymd(cur.won_date)} · ${cur.defenses} defenses` : '_Vacant_'}`,
             `**#1 contender:** ${con[0]?.name || '_none_'}`,
             `**Reigns on record:** ${reigns.length}`,
@@ -388,7 +390,7 @@ async function titleScreen(interaction, titleId, notice = null) {
             row(btn(`ui:tt:in:${title.id}`, '🩹 Interim champion'), btn(`ui:tt:un:${title.id}`, '🔗 Unify'), btn(`ui:tt:rw:${title.id}`, '🔁 Waive a rematch'), btn('ui:tt:w', '⏱ Title watch'))
         ];
         if (reigns.length) comps.push(select(`ui:tt:rg:${title.id}`, '📜 Fix a reign…', reigns.slice(0, 25).map((r) => ({ label: clip(reignLabel(r), 100), value: String(r.id), description: `${r.defenses} defenses${r.notes ? ` · ${clip(r.notes, 60)}` : ''}` }))));
-        comps.push(row(btn(`ui:tt:ra:${title.id}`, '➕ Add an old reign', G), back.components[0]));
+        comps.push(row(btn(`ui:tt:ra:${title.id}`, '➕ Add an old reign', G), btn(`ui:tt:bp:${title.id}`, '🖼 Belt picture'), back.components[0]));
         return withNotice({ embeds: [embed], components: comps.slice(0, 5) }, notice);
     }, { backRows: [back] });
 }
@@ -457,6 +459,13 @@ async function handleTitle(interaction, a, b, c) {
     if (a === 'l') return titleHome(interaction);
     if (a === 'o') return titleScreen(interaction, v);
     if (a === 't') return titleScreen(interaction, b);
+    if (a === 'bp') { // 4.6: upload the belt picture right here (cut-out PNGs keep their see-through background)
+        const title = await requireTitle(interaction.guildId, b);
+        const { LabelBuilder, FileUploadBuilder } = require('discord.js');
+        return interaction.showModal(new ModalBuilder().setCustomId(`ui:ttm:bp:${title.id}`).setTitle(clip(`🖼 ${title.name} belt`, 45)).addLabelComponents(
+            new LabelBuilder().setLabel('Belt picture').setDescription('A PNG with a see-through background looks best.').setFileUploadComponent(new FileUploadBuilder().setCustomId('pic').setRequired(false).setMaxValues(1)),
+            new LabelBuilder().setLabel('Remove the current picture? (optional)').setDescription('Type REMOVE to go back to the drawn belt.').setTextInputComponent(new TextInputBuilder().setCustomId('remove').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(10))));
+    }
     if (a === 'w') {
         const back = [row(btn('ui:tt:l', '◀ All belts'))];
         return open(interaction, async () => ({ ...await capture(interaction, 'title', 'watch'), components: back }), { backRows: back });
@@ -564,6 +573,24 @@ async function crown(interaction, what, titleId, subject) {
 async function handleTitleForm(interaction, a, b) {
     requireAdmin(interaction, 'fix title history');
     const { requireTitle } = require('../utils/titleLogic');
+    if (a === 'bp') {
+        const title = await requireTitle(interaction.guildId, b);
+        if (/^remove$/i.test(field(interaction, 'remove'))) {
+            const { rowCount } = await pool.query(`DELETE FROM title_images WHERE title_id = $1`, [title.id]);
+            return titleScreen(interaction, b, rowCount ? '🗑 Removed the belt picture. The graphics go back to the drawn belt.' : 'There was no belt picture to remove.');
+        }
+        let f = null;
+        try { const files = interaction.fields.getUploadedFiles('pic'); f = files && [...files.values()][0]; } catch (_) { f = null; }
+        if (!f) return titleScreen(interaction, b, 'No picture was attached, so nothing changed.');
+        const { processUpload, typeOf } = require('../utils/imageUrl');
+        let buf;
+        try { buf = await processUpload(f); } catch (err) { return titleScreen(interaction, b, `⚠️ Picture problem: ${err.message}`); }
+        await pool.query(
+            `INSERT INTO title_images (title_id, data, content_type) VALUES ($1, $2, $3)
+             ON CONFLICT (title_id) DO UPDATE SET data = EXCLUDED.data, content_type = EXCLUDED.content_type, updated_at = now()`, [title.id, buf, typeOf(buf)]);
+        await require('../utils/audit').logAudit(interaction.guildId, interaction.user.id, 'title_image_set', { title: title.name });
+        return titleScreen(interaction, b, '🖼 Saved the belt picture. It shows on the belt card and the #ANDNEW / #ANDSTILL graphics.');
+    }
     if (a === 'ra') {
         const title = await requireTitle(interaction.guildId, b);
         let holder;

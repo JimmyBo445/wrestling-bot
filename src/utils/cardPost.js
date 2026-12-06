@@ -18,7 +18,7 @@ async function buildCardMessages(guild, guildId, brand, { division = null, tapes
     if (!drafts.length) throw new UserError(division ? `There are no ${svc.divisionLabel(division)} matches on the ${svc.brandLabel(brand)} card yet.` : `The ${svc.brandLabel(brand)} card has no matches yet. Add some with \`/card add\` or \`/card view\` → 🧰 More tools → ⚡ Auto-build.`);
     const out = [];
     for (const draft of drafts) {
-        const files = [new AttachmentBuilder(await renderShowCard(await svc.buildShowData(guild, draft)), { name: `${draft.brand}-${slug(draft.division)}-card.png` })];
+        const files = [new AttachmentBuilder(await svc.renderCardPicture(guild, draft), { name: `${draft.brand}-${slug(draft.division)}-card.png` })];
         if (tapes) {
             for (const slot of (await svc.getDraftMatches(draft.id)).filter((s) => s.title_id).slice(0, 9)) {
                 try {

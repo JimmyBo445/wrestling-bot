@@ -9,11 +9,22 @@ const S = require('./storyUtils');
 const { btn, row, ButtonStyle } = require('./panelKit');
 
 const names = (cs) => cs.map((c) => c.name);
+const { announceGraphic } = require('./announceGraphic');
+/** 4.6: an embed + its graphic (if the graphic could be drawn). */
+async function withGraphic(embed, opts) {
+    const g = await announceGraphic(opts);
+    if (!g) return { embeds: [embed] };
+    embed.setImage(g.image);
+    return { embeds: [embed], files: [g.file] };
+}
+function teamOf(out) {
+    return out.teamMode && out.winnerSubject?.type === 'team'
+        ? Object.values(out.sideTeams || {}).find((t) => t && String(t.id) === String(out.winnerSubject.id)) : null;
+}
 function winnersOf(out) {
     const w = out.characters.filter((_, i) => out.winnerIdx.includes(i));
     const l = out.characters.filter((_, i) => !out.winnerIdx.includes(i));
-    const team = out.teamMode && out.winnerSubject?.type === 'team'
-        ? Object.values(out.sideTeams || {}).find((t) => t && String(t.id) === String(out.winnerSubject.id)) : null;
+    const team = teamOf(out);
     return { w, l, label: team ? `${team.name} (${names(w).join(' & ')})` : names(w).join(' & ') };
 }
 
@@ -55,17 +66,19 @@ async function andNew(client, out) {
     if (l.length) lines.push(`${out.effect?.type === 'title_change' ? 'Dethroned' : 'Beat'}: ${names(l).join(', ')}${out.stipulation ? ` in a ${out.stipulation}` : ''}.`);
     const slammed = w.filter((c) => slam.includes(String(c.id)));
     if (slammed.length) lines.push('', `🏆🏆🏆 **${names(slammed).join(' & ')}** ${slammed.length > 1 ? 'have' : 'has'} completed the **GRAND SLAM!**`);
-    return S.postNews(client, guildId, { embeds: [S.newsEmbed('#ANDNEW', lines.join('\n'), S.COLORS.gold)] });
+    const team = teamOf(out);
+    return S.postNews(client, guildId, await withGraphic(S.newsEmbed('#ANDNEW', lines.join('\n'), S.COLORS.gold), {
+        guildId, kind: 'new', titleId: out.title.id, titleName: out.title.name, characterIds: w.map((c) => c.id), names: team ? [team.name] : names(w), matchId: out.matchId }));
 }
 
 /** The #ANDSTILL post for a logged defense (staff pressed 📣 Post). */
 async function postAndStill(client, guildId, matchId) {
     const { rows: [m] } = await pool.query(
-        `SELECT m.id, m.stipulation, t.name AS title, (m.title_effect->>'reign_id')::bigint AS reign_id FROM matches m JOIN titles t ON t.id = m.title_id
+        `SELECT m.id, m.stipulation, m.title_id, t.name AS title, (m.title_effect->>'reign_id')::bigint AS reign_id FROM matches m JOIN titles t ON t.id = m.title_id
          WHERE m.id = $1 AND m.guild_id = $2 AND m.title_effect->>'type' = 'defense'`, [matchId, guildId]);
     if (!m) return null;
     const { rows: ps } = await pool.query(
-        `SELECT c.name, mp.is_winner, tm.name AS team FROM match_participants mp JOIN characters c ON c.id = mp.character_id LEFT JOIN teams tm ON tm.id = mp.team_id
+        `SELECT c.id, c.name, mp.is_winner, tm.name AS team FROM match_participants mp JOIN characters c ON c.id = mp.character_id LEFT JOIN teams tm ON tm.id = mp.team_id
          WHERE mp.match_id = $1 ORDER BY mp.id`, [m.id]);
     const { rows: [reign] } = await pool.query(`SELECT defenses FROM title_reigns WHERE id = $1`, [m.reign_id]);
     const w = ps.filter((p) => p.is_winner);
@@ -73,7 +86,8 @@ async function postAndStill(client, guildId, matchId) {
     const label = w[0]?.team && w.length > 1 ? `${w[0].team} (${w.map((p) => p.name).join(' & ')})` : w.map((p) => p.name).join(' & ');
     const lines = [`🏆 **${label}** retained the **${m.title}**!`, l.length ? `Beat: ${l.map((p) => p.name).join(', ')}${m.stipulation ? ` in a ${m.stipulation}` : ''}.` : null,
         reign?.defenses ? `That's defense #${reign.defenses} of this reign.` : null].filter(Boolean);
-    return S.postNews(client, guildId, { embeds: [S.newsEmbed('#ANDSTILL', lines.join('\n'), S.COLORS.gold)] });
+    return S.postNews(client, guildId, await withGraphic(S.newsEmbed('#ANDSTILL', lines.join('\n'), S.COLORS.gold), {
+        guildId, kind: 'still', titleId: m.title_id, titleName: m.title, characterIds: w.map((p) => p.id), names: w[0]?.team && w.length > 1 ? [w[0].team] : w.map((p) => p.name), matchId: m.id }));
 }
 
 async function contender(client, out) {
@@ -82,7 +96,10 @@ async function contender(client, out) {
     const { rows } = await pool.query(`SELECT extras FROM card_draft_matches WHERE match_id = $1`, [out.matchId]);
     const elim = require('./cardExtras').read(rows[0]?.extras).elim;
     const title = out.contenderTitle?.name || 'the title';
-    return S.postNews(client, guildId, { embeds: [S.newsEmbed('🎯 #1 CONTENDER', `**${label}** ${elim ? `won the **${title} Eliminator**` : 'won the #1 contender match'} and ${out.winnerIdx.length > 1 ? 'are' : 'is'} now **#1 contender for the ${title}**!`, S.COLORS.gold)] });
+    const { w } = winnersOf(out);
+    const team = teamOf(out);
+    return S.postNews(client, guildId, await withGraphic(S.newsEmbed('🎯 #1 CONTENDER', `**${label}** ${elim ? `won the **${title} Eliminator**` : 'won the #1 contender match'} and ${out.winnerIdx.length > 1 ? 'are' : 'is'} now **#1 contender for the ${title}**!`, S.COLORS.gold), {
+        guildId, kind: 'contender', titleId: out.contenderTitle?.id, titleName: out.contenderTitle?.name, characterIds: w.map((c) => c.id), names: team ? [team.name] : names(w), matchId: out.matchId }));
 }
 
 async function andStillPrompt(client, out) {

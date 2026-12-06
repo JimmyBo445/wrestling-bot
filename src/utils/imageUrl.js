@@ -104,22 +104,37 @@ async function processUpload(attachment) {
     const raw = await module.exports.downloadImage(attachment.url);
     let img;
     try { img = await loadImage(raw); } catch (_) { throw new Error('I could not read that picture. Try a PNG or JPG.'); }
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+    // 4.6: renders (see-through backgrounds) stay see-through PNGs and a bit bigger, so cards can cut them out;
+    // ordinary photos are still shrunk to a JPEG
+    const probe = createCanvas(Math.min(img.width, 200), Math.min(img.height, 200));
+    probe.getContext('2d').drawImage(img, 0, 0, probe.width, probe.height);
+    const pd = probe.getContext('2d').getImageData(0, 0, probe.width, probe.height).data;
+    let clear = 0;
+    for (let i = 3; i < pd.length; i += 4) if (pd[i] < 200) clear++;
+    const seeThrough = clear > (pd.length / 4) * 0.02;
+    const scale = Math.min(1, (seeThrough ? 1400 : MAX_SIDE) / Math.max(img.width, img.height));
     const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
     const canvas = createCanvas(w, h);
     const ctx = canvas.getContext('2d');
+    if (seeThrough) {
+        ctx.drawImage(img, 0, 0, w, h);
+        return canvas.toBuffer('image/png');
+    }
     ctx.fillStyle = '#0d0d11';
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
     return canvas.toBuffer('image/jpeg', 88);
 }
 
+const typeOf = (buf) => (buf && buf[0] === 0x89 && buf[1] === 0x50 ? 'image/png' : 'image/jpeg');
+
 /** Stores an uploaded picture for a character and returns the marker saved in characters.image_url. */
 async function saveCharacterImage(characterId, buffer, client = pool) {
     await client.query(
-        `INSERT INTO character_images (character_id, data, content_type) VALUES ($1, $2, 'image/jpeg')
-         ON CONFLICT (character_id) DO UPDATE SET data = EXCLUDED.data, content_type = 'image/jpeg', updated_at = now()`,
-        [characterId, buffer]);
+        `INSERT INTO character_images (character_id, data, content_type) VALUES ($1, $2, $3)
+         ON CONFLICT (character_id) DO UPDATE SET data = EXCLUDED.data, content_type = EXCLUDED.content_type, updated_at = now()`,
+        [characterId, buffer, typeOf(buffer)]);
+    try { require('../cards/faceFrame').forget(`db:${characterId}`); } catch (_) { /* cards not loaded */ }
     cache.delete(`db:${characterId}`);
     return `db:${characterId}`;
 }
@@ -127,6 +142,7 @@ async function saveCharacterImage(characterId, buffer, client = pool) {
 async function deleteCharacterImage(characterId, client = pool) {
     await client.query(`DELETE FROM character_images WHERE character_id = $1`, [characterId]);
     cache.delete(`db:${characterId}`);
+    try { require('../cards/faceFrame').forget(`db:${characterId}`); } catch (_) { /* cards not loaded */ }
 }
 
 /** Returns a Buffer or null (never throws). Used by the card renderer. */
@@ -155,4 +171,4 @@ async function fetchImageBuffer(url) {
     }
 }
 
-module.exports = { validateImageUrl, fetchImageBuffer, checkUrlSyntax, isPrivateIp, downloadImage, processUpload, saveCharacterImage, deleteCharacterImage };
+module.exports = { typeOf, validateImageUrl, fetchImageBuffer, checkUrlSyntax, isPrivateIp, downloadImage, processUpload, saveCharacterImage, deleteCharacterImage };

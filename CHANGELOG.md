@@ -1,5 +1,31 @@
 # Changelog
 
+## 4.6.0 — New show cards and title graphics
+**📺 TV-style show cards (new default)**
+- Every match in a division is in **one picture**, stacked as big TV-style panels: renders on each side, the FNLW + show logo in the middle (behind the wrestlers), the match name in a band, names along the bottom.
+- RAW is red, SmackDown blue, LuchaDerpy purple. Renders stay full colour.
+- Big cards just get taller (10 matches is one long picture). Wrestlers with no picture show as a silhouette.
+- **Classic is still there:** 🧰 Card tools → 🗂 **Switch to Classic card** (and 📺 to switch back). Applies to posted cards and the "tonight's card" reminder. Recap pictures stay Classic.
+
+**🙂 Renders are sized by face**
+- The bot finds each wrestler's face (a small face finder that runs inside the bot, no outside service) and sizes every render so all faces are the same size and height, however the picture was cropped. It checks each picture once and remembers it.
+- No face found (masks!) → it uses the top of the figure as the head.
+- Tag partners stand a bit apart so nobody is hidden.
+
+**🖼 Pictures**
+- Uploaded renders with a see-through background now **stay see-through** (PNG, up to 1400 px). Older uploads that were flattened onto the dark background are cut out again automatically on the new cards.
+- 🧰 Card tools → 🖼 **Missing pictures**: every approved wrestler with no picture, by division.
+
+**🏆 #ANDNEW / #ANDSTILL / #1 CONTENDER graphics**
+- The news posts now come with a big graphic: the winner's render, a fire burst, the belt, a chrome headline, the title and the name.
+- Colours follow the show the match was on. On a PLE day (🎪 PLE planner date) it's **white & gold** with the PLE's name.
+- 🛠 Manage this belt → 🖼 **Belt picture**: upload the real belt (a see-through PNG looks best). It's used on the graphic instead of the drawn gold plate. Type REMOVE in the same form to take it off. (Same picture as `/title-extras belt-image`.)
+
+**Under the hood**
+- New: `src/cards/tvCard.js`, `src/cards/announceCard.js`, `src/cards/faceFrame.js`, `src/utils/announceGraphic.js`, logos in `assets/brand/`, fonts Anton / Bebas Neue / Oswald.
+- Migration 043: `guilds.card_style`, `render_faces`.
+- New packages (face finder): `@vladmandic/face-api`, `@tensorflow/tfjs`, `@tensorflow/tfjs-backend-wasm`. The first deploy takes a little longer to install.
+
 ## 4.5.1 — Pick champions from lists
 - 👤 **Change champion** on a reign no longer needs typing (🛠 Manage this belt → 📜 Fix a reign… → 👤 Change champion):
   - **Tag belts:** pick a registered tag team from the menu (it shows who's in each), or 🤼 **Pick the two wrestlers** from the roster list one after the other. If those two are a registered team, the reign goes to the team.

@@ -908,7 +908,21 @@ function chunkLines(header, lines, max = 1900) {
     return out;
 }
 
+/**
+ * 4.6: the picture for one division of a show, in the server's card style (TV by default, Classic if staff switched).
+ * The TV card falls back to Classic if anything goes wrong drawing it.
+ */
+async function renderCardPicture(guild, draft) {
+    const data = await buildShowData(guild, draft);
+    const { rows } = await pool.query(`SELECT card_style FROM guilds WHERE guild_id = $1`, [draft.guild_id]).catch(() => ({ rows: [] }));
+    if ((rows[0]?.card_style || 'tv') !== 'classic') {
+        try { return await require('../cards/tvCard').renderTvCard(data); } catch (err) { console.error('TV card failed, using classic:', err.message); }
+    }
+    return require('../cards/showCard').renderShowCard(data);
+}
+
 module.exports = {
+    renderCardPicture,
     brandLabel, divisionLabel, cardLabel, DIVISION_ORDER, checkBrandDivision, autoSettings, NO_REMATCH_DAYS, DoubleBooked, findCardSlot, rememberTwice, takeTwice, getDraft, requireDraft, startDraft, getDraftMatches,
     getShow, brandDrafts, filledDrafts, startShow, ensureDraft, setShowName, editMatchOnCard, autoShow, describeShow, pingLines, chunkLines,
     tapeTargetsForSlot, linkMatchToCard, addMatchToCard, removeMatchFromCard, moveMatchOnCard, clearCard, buildShowData, buildRecapData, describeCard, planCard

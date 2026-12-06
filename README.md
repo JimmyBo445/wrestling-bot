@@ -23,6 +23,7 @@ servers at once. Everything is saved permanently in Postgres.
 | **Booking** | `/booking request` · `/booking signups` (🔎 Suggest opponents; staff: open, list, close, finish, add, remove) |
 | **Teams & tournaments** | `/team create` · `/team view` · `/tournament create` · `/tournament view` (staff buttons on each screen) |
 | **Story (4.4)** | `/staff` → 📂 More → 🎭 Story: 💥 angles, 🔄 turns, ⚖️ fines & suspensions, 💰 bounties, 🤕 injury storylines (opt-in), 🎞 Previously on…, 🏟 venues, 🎙 commentary, 🏆 Grand Slam · Card extras: 🎟 Extras on a card match · Members: `/fnlw` → 📂 More → 🎭 Storylines (📣 open challenges, bounty board) |
+| **Graphics (4.6)** | TV-style show cards (🧰 Card tools → switch Classic/TV, 🖼 Missing pictures) · #ANDNEW / #ANDSTILL / #1 CONTENDER graphics · 🛠 Manage this belt → 🖼 Belt picture |
 | **League (4.5)** | `/tournament create first_round:Round robin` · Momentum: `/fnlw` → 📂 More → 🎭 Storylines (🎤 Cut a promo, 📈 Hot list); staff: 🎭 Story → 📈 Momentum · `/staff` → 📂 More → 🎪 PLE planner |
 | **Feuds & contracts** | `/feud` (`feud:` to open one) · `/contract` (`wrestler:` to open one; staff: 📨 offer, 💵 bonuses) |
 | **Directory** | `/directory page:` roster list, roster cards, Hall of Fame, injury report |
