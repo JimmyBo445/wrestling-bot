@@ -9,7 +9,7 @@
 //  - Pings never ping: replies are sent with no mentions.
 //
 // Discord always lets a bot read the text of a message that @mentions it, so no extra Discord setting is needed.
-const { EmbedBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { pool } = require('../db/pool');
 const { UserError } = require('../utils/errors');
 const { DIVISION_LABELS, NO_MENTIONS } = require('../utils/discordHelpers');
@@ -259,6 +259,9 @@ function help() {
         '`@FNLW my stats` · `@FNLW stats Cody`: record, streak, titles',
         '`@FNLW who plays Gunther`',
         '`@FNLW card Cody`: their 🃏 trading card (front and back)',
+        '`@FNLW what did I miss` · `@FNLW help me with a promo about Seth`',
+        '`@FNLW sign me up with Cody` · `@FNLW request finishers for Miz: …` · `@FNLW report this` (with your 2K result screenshot)',
+        'Reply to any of my answers to ask a follow-up.',
         '`@FNLW champions`',
         '`@FNLW Cody vs Seth`: head-to-head',
         '`@FNLW rules ladder` · `@FNLW rules`: the rulebook',
@@ -288,6 +291,17 @@ const EXTRA_TOOLS = [
     { name: 'bounties_challenges', description: 'Open bounties (who has a price on their head, and the reward) and open challenges.', input_schema: { type: 'object', properties: {} } }
 ];
 
+// 4.9: buttons Jimmy can put under an answer, so "how do I…" comes with a shortcut (member screens only)
+const SHORTCUTS = {
+    request_wrestler: ['ui:rq:h:mw', '🙋 Get a wrestler'], report_match: ['ui:rp:h', '📝 Report a match'], sign_up: ['ui:mp:su', '🗳 Sign up'],
+    cut_promo: ['ui:mo:p', '🎤 Cut a promo'], open_challenges: ['ui:oc:h', '📣 Open challenges'], my_wrestlers: ['ui:h:mine', '🙋 My wrestlers'],
+    this_weeks_card: ['ui:h:show', '📅 This week\'s card'], champions: ['ui:h:champs', '🏆 Champions'], results: ['ui:h:results', '📊 Results'],
+    stats: ['ui:h:stats', '📈 Stats'], roster: ['ui:h:roster', '📋 Roster'], standings: ['ui:h:stand', '🏅 Standings'], teams: ['ui:h:teams', '👥 Teams & factions'],
+    feuds: ['ui:h:feuds', '🔥 Feuds'], tournaments: ['ui:h:tourn', '🏟 Tournaments'], contracts: ['ui:h:contract', '📝 Contracts'], legacy: ['ui:h:legacy', '🎖 Legacy'],
+    storylines: ['ui:sy:m', '🎭 Storylines'], catch_me_up: ['ui:cu:h', '🗞 Catch me up'], my_requests: ['ui:mr:h', '📨 My requests'], help: ['ui:h:help', '❓ Help'], home: ['ui:h:home', '🏠 Home']
+};
+EXTRA_TOOLS.push({ name: 'add_button', description: 'Put a shortcut button under your answer that opens a bot screen for the member (use it for "how do I…" questions, or when a screen is the best next step). Up to 3.', input_schema: { type: 'object', properties: { screen: { type: 'string', enum: Object.keys(SHORTCUTS) } }, required: ['screen'] } });
+
 const JIMMY_ASK_RULES = [
     'You are answering a member who pinged the bot in the FNLW Discord.',
     'Two kinds of questions:',
@@ -302,10 +316,11 @@ const JIMMY_ASK_RULES = [
     '- Tone: you can be a little R-rated: crude jokes and some swearing are fine now and then. If someone cusses at you, cuss right back at them (trash talk, wrestling-promo style). If they\'re polite, keep it mostly clean.',
     '- Hard limits, even when cussing: no slurs or insults about race, religion, gender, sexuality, disability or looks; nothing sexual or graphic; no threats; no real-life personal info about anyone; no medical/legal/money advice beyond a joke; stay out of real-world politics and religion (joke your way out). Trash-talk the wrestler/kayfabe, not the real person.',
     '- No predictions about who will win upcoming FNLW matches (people got hurt by that before): dodge with a GM line.',
+    '- "How do I…" questions: answer in a sentence or two AND add the matching shortcut button with add_button.',
     '- Short: 1 to 6 sentences, Discord style. No headings. Don\'t wrap the answer in quotes.'
 ].join('\n');
 
-async function askJimmy(guildId, userId, question) {
+async function askJimmy(guildId, userId, question, history = [], buttons = []) {
     const ai = require('../utils/ai');
     await ai.requireReady(guildId);
     const A = require('../utils/aiAssistant');
@@ -314,7 +329,18 @@ async function askJimmy(guildId, userId, question) {
     const lore = (rows[0]?.ai_lore && rows[0].ai_lore.trim()) || DEFAULT_LORE;
     const system = `${VOICES.gm.about}\n\nLeague lore (background you can reference, never contradict):\n${lore}\n\nToday is ${new Date().toDateString()}. Divisions: ${Object.values(DIVISION_LABELS).join(', ')}.\n\n${JIMMY_ASK_RULES}`;
     const tools = [...A.READ_TOOLS.filter((t) => ASK_TOOLS_ALLOWED.includes(t.name)), ...EXTRA_TOOLS];
-    const messages = [{ role: 'user', content: `Question from a member: ${clip(question, 600)}` }];
+    // 4.9: follow-ups: the earlier messages of this reply thread come first
+    const messages = [];
+    for (const h of history.slice(-8)) {
+        const role = h.bot ? 'assistant' : 'user';
+        const content = clip(h.text, 1500) || '(no text)';
+        if (messages.length && messages[messages.length - 1].role === role) messages[messages.length - 1].content += `\n${content}`;
+        else messages.push({ role, content });
+    }
+    if (messages.length && messages[0].role === 'assistant') messages.unshift({ role: 'user', content: '(earlier)' });
+    const q = `${history.length ? '' : 'Question from a member: '}${clip(question, 600)}`;
+    if (messages.length && messages[messages.length - 1].role === 'user') messages[messages.length - 1].content += `\n${q}`;
+    else messages.push({ role: 'user', content: q });
     let text = '';
     for (let step = 0; step < 8; step++) {
         const res = await ai.chat({ guildId, feature: 'ask', system, messages: messages.slice(), tools, maxTokens: 700, userId });
@@ -325,6 +351,13 @@ async function askJimmy(guildId, userId, question) {
         const results = [];
         for (const u of uses) {
             let out;
+            if (u.name === 'add_button') {
+                const sc = SHORTCUTS[u.input?.screen];
+                if (sc && buttons.length < 3 && !buttons.some((b) => b[0] === sc[0])) buttons.push(sc);
+                out = sc ? 'Added.' : 'Unknown screen.';
+                results.push({ type: 'tool_result', tool_use_id: u.id, content: out });
+                continue;
+            }
             try { out = await askTool(guildId, userId, u.name, u.input || {}); } catch (e) { out = `Error: ${e instanceof UserError ? e.message : 'that lookup failed'}`; }
             results.push({ type: 'tool_result', tool_use_id: u.id, content: clip(out, 10000) });
         }
@@ -437,6 +470,12 @@ function route(raw) {
     const l = t.toLowerCase().replace(/[?!.]+$/, '');
     let m;
     if (!l || /^(help|commands|what can (you|u) do|menu)$/.test(l)) return { kind: 'help' };
+    // 4.9 member actions + extras
+    if (/^(what did i miss|what('s| have i| did i) (missed|miss)|catch me up|what happened while i was (gone|away))$/.test(l)) return { kind: 'missed' };
+    if (/\bpromo\b/.test(l) && /\b(help|write|draft|make|give|cut|need)\b/.test(l)) return { kind: 'promo', args: [t] };
+    if ((m = l.match(/^sign (?:me )?up(?: for (?:raw|smackdown|luchaderpy|the (?:next )?show|next show|the card))?(?:\s+(?:with|as|using))?\s*(.*)$/))) return { kind: 'signup', args: [m[1] || ''] };
+    if ((m = t.match(/^request (finishers?|signatures?|sigs|moves?|moveset)\s+(?:for\s+)?([^:]+?)\s*:\s*([\s\S]+)$/i))) return { kind: 'movesreq', args: [m[2], m[1], m[3]] };
+    if (/^(report (this|my match|it|the result|my result)|log (this|my match))\b/.test(l)) return { kind: 'report', args: [t] };
     if ((m = l.match(new RegExp(`^${MOVE_WORDS}\\s+(?:for\\s+|of\\s+)?(.+)$`))) || (m = l.match(new RegExp(`^(.+?)(?:'s)?\\s+${MOVE_WORDS}$`)))) return { kind: 'moves', args: [m[1]] };
     if (/^(my|show my|what are my|when are my|where are my) ?(matches|match|card|cards)$/.test(l) || /^(when|what|where)('s| is)? my (next )?match$/.test(l) || l === 'my matches tonight') return { kind: 'mymatches' };
     if (/^(my )?(stats|record)$/.test(l) && l.startsWith('my')) return { kind: 'mystats' };
@@ -478,10 +517,36 @@ async function answer(guildId, userId, text, opts = {}) {
         }
         case 'rules': return rulebook(guildId, a[0]);
         case 'ple': return nextPle(guildId);
-        case 'h2h': return headToHead(guildId, a[0], a[1]);
+        case 'h2h': { // 4.9: a tale-of-the-tape poster + the text
+            const p = await headToHead(guildId, a[0], a[1]);
+            try {
+                const A1 = await findWrestler(guildId, a[0]), B1 = await findWrestler(guildId, a[1]);
+                const { file } = await require('./guru').tapePoster(guildId, A1, B1);
+                return { ...p, files: [file] };
+            } catch (e) { if (e instanceof UserError) throw e; console.error('Tape poster failed:', e.message); return p; }
+        }
+        case 'missed': {
+            const G2 = require('./guru');
+            const f = await G2.missedFacts(guildId, userId);
+            if (!f.matches && !/storyline news about them/i.test(f.text)) return { content: `😴 Not much happened in the last ${f.days === 1 ? 'day' : `${f.days} days`}. You're all caught up!` };
+            const txt = await askJimmy(guildId, userId, `Catch this member up on what they missed in FNLW (the last ${f.days} day${f.days === 1 ? '' : 's'}). Lead with anything about their own wrestlers, then title changes and the biggest results. 4-8 short sentences. Facts:\n${clip(f.text, 9000)}`);
+            return { embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setTitle(`🗞 What you missed · last ${f.days === 1 ? 'day' : `${f.days} days`}`).setDescription(clip(txt, 4000))] };
+        }
+        case 'promo': {
+            const d = await require('./guru').promoDraft(guildId, userId, a[0]);
+            return { embeds: [new EmbedBuilder().setColor(0xE67E22).setTitle(`🎤 Promo draft for ${d.speaker.name}${d.target ? ` vs ${d.target.name}` : ''}`).setDescription(clip(d.text, 3900))
+                .setFooter({ text: 'Just a draft. Make it yours, then post it with 🎤 Cut a promo to earn momentum.' })],
+            components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ui:mo:p').setLabel('🎤 Cut a promo').setStyle(ButtonStyle.Secondary))] };
+        }
+        case 'signup': return require('./guru').signUp(opts.client, guildId, userId, a[0]);
+        case 'movesreq': return require('./guru').requestMoves(opts.client, guildId, userId, a[0], a[1], a[2]);
+        case 'report': return require('./guru').reportFromScreenshot(opts.client, guildId, userId, opts.image || null, a[0].replace(/^(report|log)\s+\S+(\s+\S+)?/i, '').trim());
         default: {
-            const text2 = await askJimmy(guildId, userId, a[0]);
-            return { embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setDescription(clip(text2, 4000))] };
+            const buttons = [];
+            const text2 = await askJimmy(guildId, userId, a[0], opts.history || [], buttons);
+            const out = { embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setDescription(clip(text2, 4000))] };
+            if (buttons.length) out.components = [new ActionRowBuilder().addComponents(...buttons.map(([id, label]) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary)))];
+            return out;
         }
     }
 }
@@ -497,25 +562,60 @@ function pingedText(client, message) {
     return message.content.replace(new RegExp(`<@!?${me}>${botRole ? `|<@&${botRole}>` : ''}`, 'g'), ' ').trim();
 }
 
+/** The text of one of our own answers (content + embed text), for follow-up context. */
+function botText(msg) {
+    return [msg.content, ...(msg.embeds || []).map((e) => [e.title, e.description, ...(e.fields || []).map((f) => `${f.name}: ${f.value}`)].filter(Boolean).join('\n'))].filter(Boolean).join('\n');
+}
+
+/** 4.9: the reply thread above a message (oldest first), up to 8 messages: [{ bot, text }]. */
+async function threadOf(client, message) {
+    const out = [];
+    let cur = message;
+    for (let k = 0; k < 8 && cur?.reference?.messageId; k++) {
+        const prev = await cur.fetchReference().catch(() => null);
+        if (!prev) break;
+        const isBot = prev.author?.id === client.user?.id;
+        const text = isBot ? botText(prev) : String(prev.content || '').replace(new RegExp(`<@!?${client.user?.id}>`, 'g'), '').trim();
+        out.unshift({ bot: isBot, text });
+        cur = prev;
+    }
+    return out;
+}
+
+const AI_KINDS = new Set(['ai', 'missed', 'promo', 'report']);
+
 /** messageCreate hook. Never throws. */
 async function onMessage(client, message) {
     try {
         if (!message.guildId || message.author?.bot || message.webhookId) return;
-        const text = pingedText(client, message);
+        let text = pingedText(client, message);
+        let history = [];
+        // 4.9: a reply to one of the bot's answers is a follow-up, even without typing the ping
+        if (message.reference?.messageId) {
+            const ref = await message.fetchReference().catch(() => null);
+            if (ref?.author?.id === client.user?.id) {
+                if (text === null) text = String(message.content || '').trim();
+                if (text) history = await threadOf(client, message);
+            }
+        }
         if (text === null) return;
-        const kind = route(text).kind === 'ai' ? 'ai' : 'lookup';
+        const r = route(text);
+        // a follow-up that isn't one of the fixed lookups goes to Lil Jimmy with the thread
+        const kind = AI_KINDS.has(r.kind) ? 'ai' : 'lookup';
         const wait = cooled(message.guildId, message.author.id, kind, kind === 'ai' ? AI_COOLDOWN_MS : LOOKUP_COOLDOWN_MS);
         if (wait) { await message.react('⏳').catch(() => {}); return; }
-        if (kind === 'ai') message.channel.sendTyping?.().catch(() => {});
+        if (kind === 'ai' || r.kind === 'h2h' || r.kind === 'card') message.channel.sendTyping?.().catch(() => {});
+        const image = [...(message.attachments?.values?.() || [])].find((x) => /^image\//.test(x.contentType || '') || /\.(png|jpe?g|webp)$/i.test(x.name || '')) || null;
         let payload;
         try {
             await require('../utils/ensureGuild').ensureGuild(message.guildId).catch(() => {});
-            payload = await answer(message.guildId, message.author.id, text, { guild: message.guild });
+            payload = await answer(message.guildId, message.author.id, text, { guild: message.guild, client, history, image });
         } catch (e) {
             if (!(e instanceof UserError)) console.error('@FNLW failed:', e);
             payload = { content: e instanceof UserError ? e.message : 'Something went wrong looking that up. Try again in a bit.' };
         }
         await message.reply({ ...payload, allowedMentions: { ...NO_MENTIONS, repliedUser: false } }).catch(() => {});
+        require('./guru').touch(message.guildId, message.author.id); // after answering, so "what did I miss" used the old time
     } catch (e) { console.error('@FNLW hook failed:', e.message); }
 }
 

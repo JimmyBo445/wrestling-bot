@@ -592,6 +592,7 @@ async function handle(interaction) {
 
     if (kind === 'h') return handleHome(interaction, parts[2], parts[3]);
     if (kind === 'tc') return require('../utils/tradingCards').handleButton(interaction, parts[2], parts[3]); // 4.8: 🃏 trading cards
+    if (kind === 'gr') return require('./guru').handle(interaction); // 4.9: @FNLW confirmations and staff approvals
     if (kind === 'go') {
         // 4.3: a "More…" dropdown → open the screen that option stands for, exactly like its button
         const list = GO_LISTS[parts[2]];

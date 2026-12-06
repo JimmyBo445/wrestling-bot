@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.9.0 — @FNLW Guru, smarter + member actions
+- **Follow-ups:** reply to any @FNLW answer to keep talking. Lil Jimmy remembers the thread (no need to ping again).
+- **Shortcut buttons:** "how do I…" answers come with a button that opens the right screen (report a match, sign up, cut a promo, my wrestlers, and more).
+- **`@FNLW what did I miss`:** catches you up since you were last around (1–30 days): your own wrestlers' matches and news first, then title changes and big results.
+- **Tale of the tape:** `@FNLW Cody vs Seth` now comes with a red-vs-blue poster: overall, record, win %, streak, title reigns, current title, Legacy, finisher and head-to-head. Stats only, no predictions.
+- **`@FNLW help me with a promo about Seth`:** a promo draft in your wrestler's voice using real records and history. It's only a draft. Post it yourself with 🎤 Cut a promo to earn momentum.
+- **`@FNLW sign me up with Cody`:** signs your own wrestler up on the open sign-up (RAW/SmackDown or LuchaDerpy), same as the ✋ button.
+- **`@FNLW request finishers for Cody: …`** (or signatures): goes to the staff approval channel with ✅/❌. Approving updates the wrestler, and the member gets a DM.
+- **`@FNLW report this`** with a 2K result screenshot: Jimmy reads it, matches it to your booked match and asks you to confirm. Then it goes to staff like any report, with the screenshot as proof.
+- Members still can't do staff things through @FNLW. Every action is limited to their own wrestlers and still needs staff approval where the buttons need it.
+
 ## 4.8.2 — The trading card is the profile
 - The old character profile picture is replaced by the **trading card** everywhere: `/character profile`, the `/directory` roster pages and the 🖼 Card tab on a wrestler's stats.
 - Roster pages: **🔄 Back / 🔄 Front** flips the card right on the page, **📣 Post it** shares it in the channel. Prev / Next / 🔤 jump / 🔍 find stay.
