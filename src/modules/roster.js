@@ -1,7 +1,5 @@
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, StringSelectMenuBuilder } = require('discord.js');
 const { pool } = require('../db/pool');
-const { renderProfileCard } = require('../utils/cardRenderer');
-const { buildProfileData } = require('../utils/cardData');
 const { respond, DIVISION_LABELS } = require('../utils/discordHelpers');
 const { UserError } = require('../utils/errors');
 
@@ -9,7 +7,7 @@ const DIVISION_CHOICES = Object.entries(DIVISION_LABELS).map(([value, name]) => 
 
 const data = new SlashCommandBuilder()
     .setName('roster')
-    .setDescription('Flip through every wrestler in a division, A to Z, with their profile cards')
+    .setDescription('Flip through every wrestler in a division, A to Z, with their trading cards')
     .setDMPermission(false)
     .addStringOption((o) => o.setName('division').setDescription('Division').setRequired(true).addChoices(...DIVISION_CHOICES))
     .addBooleanOption((o) => o.setName('include_retired').setDescription('Also show retired wrestlers (default: no)').setRequired(false));
@@ -39,22 +37,24 @@ function letterJumps(rows) {
     return groups.map((g) => ({ label: `${g.keys.length > 1 ? `${g.keys[0]}–${g.keys[g.keys.length - 1]}` : g.keys[0]} (${g.n})`, start: g.start, first: g.first }));
 }
 
-const customId = (division, index, retired, userId) => `roster:${division}:${index}:${retired ? 1 : 0}:${userId}`;
+const customId = (division, index, retired, userId, side = '') => `roster:${division}:${index}:${retired ? 1 : 0}:${userId}${side ? `:${side}` : ''}`;
 
-/** One page: the profile card of wrestler #index plus Prev / counter / Next buttons. */
-async function buildRosterPage(guild, { division, index, includeRetired, userId }) {
+/** One page: wrestler #index's trading card (4.8.2: replaces the old profile card) plus Prev / counter / Next / Flip. */
+async function buildRosterPage(guild, { division, index, includeRetired, userId, side = 'f' }) {
     const list = await rosterRows(guild.id, division, includeRetired);
     const ids = list.map((r) => r.id);
     if (!ids.length) throw new UserError(`There are no ${includeRetired ? '' : 'active '}wrestlers in the ${DIVISION_LABELS[division]} division yet.`);
     const i = ((index % ids.length) + ids.length) % ids.length; // wraps around: after Z comes A
     const { rows } = await pool.query(
         `SELECT c.*, u.discord_id AS owner_discord_id FROM characters c JOIN users u ON u.id = c.owner_id WHERE c.id = $1`, [ids[i]]);
-    const buffer = await renderProfileCard(await buildProfileData(guild, rows[0]));
+    const back = side === 'b';
+    const card = await require('../utils/tradingCards').cardSide(guild, rows[0], back ? 'back' : 'front');
     const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(customId(division, i - 1, includeRetired, userId)).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(ids.length < 2),
         new ButtonBuilder().setCustomId(`roster_count_${i}`).setLabel(`${i + 1} / ${ids.length}`).setStyle(ButtonStyle.Primary).setDisabled(true),
         new ButtonBuilder().setCustomId(customId(division, i + 1, includeRetired, userId)).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(ids.length < 2),
-        new ButtonBuilder().setCustomId(`ui:tc:${ids[i]}`).setLabel('🃏 Trading card').setStyle(ButtonStyle.Secondary) // 4.8
+        new ButtonBuilder().setCustomId(customId(division, i, includeRetired, userId, back ? 'f' : 'b')).setLabel(back ? '🔄 Front' : '🔄 Back').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`ui:tc:${ids[i]}:pub`).setLabel('📣 Post it').setStyle(ButtonStyle.Secondary)
     );
     // 4.8.1: jump straight to a letter, or find a wrestler by name, instead of pressing Next 100 times
     const jumps = letterJumps(list);
@@ -68,7 +68,7 @@ async function buildRosterPage(guild, { division, index, includeRetired, userId 
     }
     return {
         content: `**${DIVISION_LABELS[division]} roster** · A to Z · ${i + 1} of ${ids.length}`,
-        files: [new AttachmentBuilder(buffer, { name: 'profile.png' })],
+        files: [card],
         attachments: [],
         components: comps
     };

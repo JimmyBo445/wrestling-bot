@@ -393,14 +393,14 @@ async function handleButtonInteraction(interaction) {
 
     // ---- roster pager: only the person who opened it can flip through ----
     if (interaction.isButton() && id.startsWith('roster:')) {
-        const [, division, index, retired, ownerId] = id.split(':');
+        const [, division, index, retired, ownerId, side] = id.split(':');
         if (interaction.user.id !== ownerId) {
             return respond(interaction, { content: 'This roster belongs to someone else. Use `/directory` to open your own.', flags: EPHEMERAL });
         }
         await interaction.deferUpdate();
         try {
             const { buildRosterPage } = require('../modules/roster');
-            const page = await buildRosterPage(interaction.guild, { division, index: parseInt(index, 10), includeRetired: retired === '1', userId: ownerId });
+            const page = await buildRosterPage(interaction.guild, { division, index: parseInt(index, 10), includeRetired: retired === '1', userId: ownerId, side: side || 'f' });
             return await interaction.editReply(page);
         } catch (err) {
             // never delete the roster message on a failure: tell the user privately instead

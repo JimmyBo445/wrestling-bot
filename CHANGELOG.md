@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.8.2 — The trading card is the profile
+- The old character profile picture is replaced by the **trading card** everywhere: `/character profile`, the `/directory` roster pages and the 🖼 Card tab on a wrestler's stats.
+- Roster pages: **🔄 Back / 🔄 Front** flips the card right on the page, **📣 Post it** shares it in the channel. Prev / Next / 🔤 jump / 🔍 find stay.
+- `/character profile` shows the front (anyone can flip it), plus the 📊 Stats / 🙋 Who plays them / 🏆 Title history buttons as before.
+
 ## 4.8.1 — Trading card fixes + faster roster
 - **Renders fill the card:** the wrestler now always reaches down to the name plate/logo instead of floating small in the middle (e.g. Abyss). The face only limits the size when it would get huge.
 - **Better head-finding** when the face can't be detected (masks, face paint): something held up over the head (a bat, a belt) is no longer mistaken for the head. Every picture is checked again once.

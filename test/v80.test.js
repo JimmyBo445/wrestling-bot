@@ -91,10 +91,15 @@ const files = (i) => i.responses.flatMap((r) => r.p?.files || []);
 
     await t('the button is on the stats screen, /character profile and the roster pages', async () => {
         assert.ok(ids(await click(`ui:sx:${cody}:ov`, P)).includes(`ui:tc:${cody}`));
-        const { storyButtons } = require('../src/commands/character');
-        assert.ok(JSON.stringify(storyButtons({ id: cody })).includes(`ui:tc:${cody}`));
+        const { run } = require('./mock');
+        const pr = await run('character', 'profile', { character: String(cody) }, P);
+        assert.deepStrictEqual(files(pr).map((x) => x.name), ['cody-rhodes-front.png'], '4.8.2: /character profile IS the trading card');
+        assert.ok(ids(pr).includes(`ui:tc:${cody}:pbk`) && ids(pr).includes(`ui:w:s:${cody}`));
         const page = await require('../src/modules/roster').buildRosterPage({ id: G }, { division: 'mens', index: 0, includeRetired: false, userId: 'u1' });
         assert.ok(JSON.stringify(page.components).includes('ui:tc:'));
+        assert.ok(/-front\.png$/.test(page.files[0].name), 'roster pages show the trading card');
+        const back = await click('roster:mens:0:0:u1:b', { admin: false, user: 'u1' });
+        assert.ok(files(back).some((x) => /-back\.png$/.test(x.name)), 'flip on the roster page');
     });
 
     await t('@FNLW card Cody posts the card', async () => {

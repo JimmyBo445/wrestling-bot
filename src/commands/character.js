@@ -3,8 +3,6 @@ const { pool, withTransaction } = require('../db/pool');
 const { ensureUser } = require('../utils/ensureGuild');
 const { canAddCharacter, autocompleteCharacters, requireCharacter, assertNameFree } = require('../utils/characterUtils');
 const { postPendingCard } = require('../handlers/pendingQueue');
-const { renderProfileCard } = require('../utils/cardRenderer');
-const { buildProfileData } = require('../utils/cardData');
 const { validateImageUrl, processUpload, saveCharacterImage, deleteCharacterImage } = require('../utils/imageUrl');
 const { getTitlesHeldByCharacter } = require('../utils/teamUtils');
 const { requireAdmin, isAdmin, respond, reply, DIVISION_LABELS, NO_MENTIONS } = require('../utils/discordHelpers');
@@ -159,7 +157,6 @@ function storyButtons(character) {
     const b = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
     const buttons = [b(`ui:w:s:${character.id}`, '📊 Stats'), b(`ui:w:o:${character.id}`, '🙋 Who plays them'), b(`ui:w:t:${character.id}`, '🏆 Title history')];
     if (character.lore || character.signatures || character.catchphrase) buttons.push(b(`prof:story:${character.id}`, 'Story & moves'));
-    buttons.push(b(`ui:tc:${character.id}`, '🃏 Trading card')); // 4.8
     return [new ActionRowBuilder().addComponents(...buttons)];
 }
 
@@ -306,9 +303,10 @@ module.exports = {
         if (sub === 'profile') {
             const character = await requireCharacter(guildId, interaction.options.getString('character'), { statuses: ['approved', 'retired'] });
             await interaction.deferReply();
-            const buffer = await renderProfileCard(await buildProfileData(interaction.guild, character));
+            // 4.8.2: the profile IS the trading card now (front first, anyone can flip it)
+            const msg = await require('../utils/tradingCards').cardMessage(interaction.guild, character, { side: 'front', pub: true });
             const contractLine = await require('../utils/contractUtils').profileLine(character).catch(() => null);
-            return interaction.editReply({ content: contractLine || undefined, files: [new AttachmentBuilder(buffer, { name: 'profile.png' })], components: storyButtons(character) });
+            return interaction.editReply({ ...msg, content: [msg.content, contractLine].filter(Boolean).join('\n'), components: [...msg.components, ...storyButtons(character)] });
         }
 
         if (sub === 'story') {
