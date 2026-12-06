@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.6.1 — /dreammatch
+- `/dreammatch match`: draw any match as a TV-card panel. Pick the show (RAW / SmackDown / LuchaDerpy), the match type (singles, tag 2v2 or 3v3, 2-on-1 handicap, triple threat, fatal 4-way, 5-way, 6-way), the wrestlers, and optionally a title, a stipulation and the gold MAIN EVENT tag.
+- `/dreammatch andnew`, `andstill`, `contender`: the #ANDNEW / #ANDSTILL / #1 CONTENDER graphic for anyone and any title. Optional tag partner, team name, colours (including PLE white & gold) and event name.
+- Wrestlers, titles and stipulations can be picked from the list **or typed**: anyone, even people who aren't on the roster (no picture → silhouette). Two wrestlers who are a registered team show as the team.
+- Nothing is booked or recorded; it's just the picture. Anyone can use it. `private: True` shows it only to you.
+
 ## 4.6.0 — New show cards and title graphics
 **📺 TV-style show cards (new default)**
 - Every match in a division is in **one picture**, stacked as big TV-style panels: renders on each side, the FNLW + show logo in the middle (behind the wrestlers), the match name in a band, names along the bottom.

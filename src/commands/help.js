@@ -3,7 +3,7 @@ const { isAdmin, respond, EPHEMERAL } = require('../utils/discordHelpers');
 const { UserError } = require('../utils/errors');
 
 // Friendly order and one-line purpose for the overview. Anything not listed still appears at the end.
-const ORDER = ['fnlw', 'whois', 'legacy', 'character', 'team', 'stats', 'standings', 'championship', 'title', 'booking', 'contract', 'match', 'card', 'directory', 'feud', 'tournament', 'admin', 'liljimmy'];
+const ORDER = ['fnlw', 'whois', 'dreammatch', 'legacy', 'character', 'team', 'stats', 'standings', 'championship', 'title', 'booking', 'contract', 'match', 'card', 'directory', 'feud', 'tournament', 'admin', 'liljimmy'];
 // Old command names that were merged into combined commands (so `/help command:injury` can point people to the new home).
 const MOVED = {
     leaderboard: '/standings (Leaderboards tab)', rankings: '/standings (Rankings tab)', season: '/standings (Season tab)', roster: '/directory',
@@ -24,6 +24,7 @@ const BLURB = {
     booking: 'Ask for a match, and show signups with a 🔎 Suggest opponents button',
     directory: 'The roster, roster cards, Hall of Fame and the injury report',
     whois: 'Who plays a wrestler, and all of that player\'s wrestlers',
+    dreammatch: 'See what any match, #ANDNEW, #ANDSTILL or #1 contender moment would look like (just the picture)',
     stats: 'Pick a wrestler (or a player) to see every stat as tabs',
     leaderboard: 'Leaderboards with category and time dropdowns',
     rankings: 'Division ladders (last 90 days)',

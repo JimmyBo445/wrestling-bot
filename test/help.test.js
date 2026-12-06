@@ -36,7 +36,7 @@ async function t(name, fn) { try { await fn(); passed++; console.log('  ok  ', n
         const r = await auto('help', null, 'command', 'ma', {}, { admin: true });
         assert.ok(r.some((c) => c.value === 'match'), JSON.stringify(r));
         const pl = await auto('help', null, 'command', 'ma', {}, { admin: false, user: 'u1' });
-        assert.deepStrictEqual(pl.map((c) => c.value), ['match'], '3.7: players can use /match report');
+        assert.deepStrictEqual(pl.map((c) => c.value).sort(), ['dreammatch', 'match'], '3.7: players can use /match report (4.6.1: and /dreammatch)');
     });
     console.log(`\n${passed} passed, ${failed} failed`);
     await f.pool.end(); process.exit(failed ? 1 : 0);
