@@ -50,14 +50,14 @@ ai.setClient(client);
     await f.pool.query(`update guilds set admin_channel_id='staffchan', ai_gm_channel_id='gmchan', ai_promo_channel_id='promochan', ai_social_channel_id='socialchan', ai_dirt_channel_id='dirtchan' where guild_id=$1`, [G]);
 
     await t('/liljimmy: staff only, hidden by default, only in its channel', async () => {
-        const cmd = require('../src/commands/liljimmy').data.toJSON();
+        const cmd = require('../src/commands/staffjimmy').data.toJSON();
         assert.strictEqual(cmd.default_member_permissions, '32', 'Manage Server');
-        let i = await run('liljimmy', null, { ask: 'hi' }, P('p1'));
+        let i = await run('staffjimmy', null, { ask: 'hi' }, P('p1'));
         assert.match(text(i), /admin|staff|permission/i);
-        i = await run('liljimmy', null, { ask: 'hi' }, ADM);
-        assert.match(text(i), /Pick \/liljimmy's channel first/);
+        i = await run('staffjimmy', null, { ask: 'hi' }, ADM);
+        assert.match(text(i), /Pick \/staffjimmy's channel first/);
         await click('ui:ai:chs:assistant', priv({ ...ADM, values: ['otherchan'] }));
-        i = await run('liljimmy', null, { ask: 'hi' }, ADM);
+        i = await run('staffjimmy', null, { ask: 'hi' }, ADM);
         assert.match(text(i), /works in <#otherchan>/);
         await click('ui:ai:chs:assistant', priv({ ...ADM, values: ['chan1'] }));
     });
@@ -68,7 +68,7 @@ ai.setClient(client);
             { content: [{ type: 'tool_use', id: 't1', name: 'wrestler_details', input: { name: 'W0' } }], stop_reason: 'tool_use' },
             { content: [{ type: 'text', text: 'W0 is 1-0 and beat W1.' }], stop_reason: 'end_turn' }
         ];
-        const i = await run('liljimmy', null, { ask: 'how is W0 doing?' }, ADM);
+        const i = await run('staffjimmy', null, { ask: 'how is W0 doing?' }, ADM);
         assert.match(text(i), /W0 is 1-0 and beat W1/);
         const toolResult = calls.at(-1).messages.at(-1).content[0];
         assert.strictEqual(toolResult.type, 'tool_result');
@@ -85,7 +85,7 @@ ai.setClient(client);
             { content: [{ type: 'text', text: 'On it.' }, { type: 'tool_use', id: 't2', name: 'propose_add_match', input: { brand: 'raw', match_type: 'singles', wrestlers: ['W2', 'W3'], title: 'United States Championship' } }, { type: 'tool_use', id: 't3', name: 'propose_rumor', input: { rumor: 'W2 wants gold' } }], stop_reason: 'tool_use' },
             { content: [{ type: 'text', text: 'Ready: W2 vs W3 for the US title, and a rumor. Press ✅.' }], stop_reason: 'end_turn' }
         ];
-        const i = await run('liljimmy', null, { ask: 'book W2 vs W3 for the US title on raw and plant a rumor' }, ADM);
+        const i = await run('staffjimmy', null, { ask: 'book W2 vs W3 for the US title on raw and plant a rumor' }, ADM);
         const acts = await q(`select * from ai_actions where kind in ('add_match','rumor') order by id`);
         assert.strictEqual(acts.length, 2);
         assert.ok(acts.every((a) => a.status === 'pending'));
@@ -100,7 +100,7 @@ ai.setClient(client);
             { content: [{ type: 'tool_use', id: 't4', name: 'propose_interview', input: { wrestler: 'Nobody Here' } }], stop_reason: 'tool_use' },
             { content: [{ type: 'text', text: 'I could not find that wrestler.' }], stop_reason: 'end_turn' }
         ];
-        await run('liljimmy', null, { ask: 'interview nobody' }, ADM);
+        await run('staffjimmy', null, { ask: 'interview nobody' }, ADM);
         assert.match(calls.at(-1).messages.at(-1).content[0].content, /Error: I couldn't find a wrestler/);
         // ✅ Do it (players can't)
         const msg = { content: lastPayload(i).content, components: lastPayload(i).components.map((r) => r.toJSON()) };
@@ -120,10 +120,10 @@ ai.setClient(client);
 
     await t('/liljimmy remembers the chat for follow-ups; "reset" clears it', async () => {
         script = [{ content: [{ type: 'text', text: 'Sure.' }], stop_reason: 'end_turn' }];
-        await run('liljimmy', null, { ask: 'and what about W1?' }, ADM);
+        await run('staffjimmy', null, { ask: 'and what about W1?' }, ADM);
         const msgs = calls.at(-1).messages;
         assert.ok(msgs.length >= 3 && msgs.some((m) => m.content === 'how is W0 doing?'), 'earlier questions are included');
-        const r = await run('liljimmy', null, { ask: 'reset' }, ADM);
+        const r = await run('staffjimmy', null, { ask: 'reset' }, ADM);
         assert.match(text(r), /Fresh start/);
         assert.ok(!asst.history.has(`${G}:chan1`));
     });
@@ -280,7 +280,7 @@ ai.setClient(client);
     await t('settings: new channels and switches', async () => {
         const i = await click('ui:ai:set', priv(ADM));
         for (const x of ['ui:ai:auto:drama', 'ui:ai:auto:weekly', 'ui:ai:now']) assert.ok(ids(i).includes(x), x);
-        assert.match(JSON.stringify(lastPayload(i).components), /📺 FNLW Weekly[\s\S]*🤖 \/liljimmy/);
+        assert.match(JSON.stringify(lastPayload(i).components), /📺 FNLW Weekly[\s\S]*🤖 \/staffjimmy/);
     });
 
     console.log(`\n${passed} passed, ${failed} failed`);

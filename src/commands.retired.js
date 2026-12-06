@@ -4,4 +4,6 @@ module.exports = new Set(['leaderboard.js', 'rankings.js', 'season.js', 'roster.
     // 2.20: /reign moved into /title
     'reign.js',
     // 3.5: /faction merged into /team
-    'faction.js']);
+    'faction.js',
+    // 4.11: /liljimmy was renamed /staffjimmy
+    'liljimmy.js']);

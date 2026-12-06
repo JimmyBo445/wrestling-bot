@@ -3,7 +3,7 @@ const { isAdmin, respond, EPHEMERAL } = require('../utils/discordHelpers');
 const { UserError } = require('../utils/errors');
 
 // Friendly order and one-line purpose for the overview. Anything not listed still appears at the end.
-const ORDER = ['fnlw', 'whois', 'dreammatch', 'legacy', 'character', 'team', 'stats', 'standings', 'championship', 'title', 'booking', 'contract', 'match', 'card', 'directory', 'feud', 'tournament', 'admin', 'liljimmy'];
+const ORDER = ['fnlw', 'whois', 'dreammatch', 'legacy', 'character', 'team', 'stats', 'standings', 'championship', 'title', 'booking', 'contract', 'match', 'card', 'directory', 'feud', 'tournament', 'admin', 'staffjimmy'];
 // Old command names that were merged into combined commands (so `/help command:injury` can point people to the new home).
 const MOVED = {
     leaderboard: '/standings (Leaderboards tab)', rankings: '/standings (Rankings tab)', season: '/standings (Season tab)', roster: '/directory',
@@ -15,7 +15,7 @@ const MOVED = {
     faction: '/team (kind: Faction)'
 };
 const BLURB = {
-    liljimmy: 'Staff AI assistant (in its own channel): ask about the league, or have it book, post and send interviews. You confirm with ✅ first',
+    staffjimmy: 'Staff AI assistant (in its own channel): ask about the league, or have it book, post and send interviews. You confirm with ✅ first',
     fnlw: 'Home menu with buttons: champions, next show, results, roster, your wrestlers',
     legacy: 'MITB, Rumble, Face of FNLW MVP and year-end awards. Add wrestler: for one wrestler',
     character: 'Your wrestlers: submit, profile card, picture (edit and story: /fnlw → My Wrestlers)',

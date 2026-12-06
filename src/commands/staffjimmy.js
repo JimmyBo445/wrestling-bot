@@ -1,4 +1,4 @@
-// 4.0: /liljimmy, the staff AI assistant. Staff only (hidden from everyone without Manage Server; server owners can add a
+// 4.0: the staff AI assistant (4.11: renamed /staffjimmy → /staffjimmy, so it isn't confused with pinging Lil Jimmy). Staff only (hidden from everyone without Manage Server; server owners can add a
 // staff role under Server Settings → Integrations), and only in the channel picked in 🤖 AI & Lil Jimmy → ⚙️ Settings.
 const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { pool } = require('../db/pool');
@@ -6,7 +6,7 @@ const { requireAdmin, EPHEMERAL } = require('../utils/discordHelpers');
 const { UserError } = require('../utils/errors');
 
 const data = new SlashCommandBuilder()
-    .setName('liljimmy')
+    .setName('staffjimmy')
     .setDescription('[Staff] Ask the AI about the league, or have it do things for you (you confirm first)')
     .setDMPermission(false)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
@@ -35,11 +35,11 @@ module.exports = {
     answerPayload,
     actionRows,
     async execute(interaction) {
-        requireAdmin(interaction, 'use /liljimmy');
+        requireAdmin(interaction, 'use /staffjimmy');
         const { rows } = await pool.query(`SELECT ai_assistant_channel_id FROM guilds WHERE guild_id = $1`, [interaction.guildId]);
         const chId = rows[0]?.ai_assistant_channel_id;
-        if (!chId) throw new UserError('Pick /liljimmy\'s channel first: 🛠 Staff → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels → 📺 Set a channel for… → 🤖 /liljimmy.');
-        if (chId !== interaction.channelId) return interaction.reply({ content: `🤖 /liljimmy works in <#${chId}>.`, flags: EPHEMERAL });
+        if (!chId) throw new UserError('Pick /staffjimmy\'s channel first: 🛠 Staff → 🤖 AI & Lil Jimmy → ⚙️ Settings & channels → 📺 Set a channel for… → 🤖 /staffjimmy.');
+        if (chId !== interaction.channelId) return interaction.reply({ content: `🤖 /staffjimmy works in <#${chId}>.`, flags: EPHEMERAL });
         await require('../utils/ai').requireReady(interaction.guildId);
         const question = interaction.options.getString('ask');
         await interaction.deferReply();

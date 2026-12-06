@@ -1,4 +1,4 @@
-// 4.0: /liljimmy, the staff AI assistant.
+// 4.0: /staffjimmy, the staff AI assistant.
 // It looks things up with read-only tools, and it can PROPOSE actions. A proposed action is saved in ai_actions and
 // shown with a ✅ Do it button; nothing changes until a staff member presses it.
 
@@ -40,6 +40,8 @@ async function teamByName(guildId, name) {
 }
 
 const READ_TOOLS = [
+    // 4.11: Lil Jimmy's lists (staff only: /staffjimmy). Changing them is small and easy to undo, so it happens right away.
+    { name: 'jimmy_lists', description: 'Lil Jimmy\'s personality lists, used when members ping him: GOATs (all-time favorites, can be legends not on the roster), fav (staff-picked current favorites), doghouse (light kayfabe ribbing). action "show" lists them all (plus his favorites from stats this week); "add"/"remove" change one list right away (no confirm needed).', input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['show', 'add', 'remove'] }, list: { type: 'string', enum: ['goat', 'fav', 'doghouse'] }, name: { type: 'string' }, note: { type: 'string', description: 'optional reason, e.g. "for that promo"' } }, required: ['action'] } },
     { name: 'find_wrestlers', description: 'List wrestlers (characters) with division, player, record and status. Filter by part of a name and/or division.', input_schema: { type: 'object', properties: { query: { type: 'string', description: 'part of a name' }, division: { type: 'string', enum: Object.keys(DIVISION_LABELS) }, include_retired: { type: 'boolean' } } } },
     { name: 'wrestler_details', description: 'Everything about one wrestler: record, recent matches, titles, streak, teams, feuds, recent social posts and interviews.', input_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
     { name: 'head_to_head', description: 'Every match between two wrestlers and who won.', input_schema: { type: 'object', properties: { wrestler1: { type: 'string' }, wrestler2: { type: 'string' } }, required: ['wrestler1', 'wrestler2'] } },
@@ -83,6 +85,13 @@ const ACTION_TOOLS = [
 async function readTool(guildId, name, a, ctx = {}) {
     const C = require('./aiCommands');
     const client = ai.getClient();
+    if (name === 'jimmy_lists') { // 4.11
+        const J = require('./jimmyPersona');
+        if (!a.action || a.action === 'show') return J.listsText(guildId);
+        const out = await J.manage(guildId, ctx.userId, a);
+        await require('./audit').logAudit(guildId, ctx.userId, 'jimmy_lists', { action: a.action, list: a.list, name: a.name }).catch(() => {});
+        return `${out}\n\nNow:\n${await J.listsText(guildId)}`;
+    }
     if (name === 'list_commands') return C.listCommands(client);
     if (name === 'command_options') return C.commandOptions(client, a.command);
     if (name === 'database_tables') return C.tables(client, guildId, ctx.userId);

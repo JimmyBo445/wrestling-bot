@@ -576,7 +576,7 @@ const HOW_STAFF = [
     ['ui:sy:cm', '🎙', 'get commentary recaps after a show?', '🛠 Staff → 🎭 Story → 🎙 Commentary: pick the channel. When every match on a show is recorded, the booth\'s recap comes to staff to check first.'],
     ['ui:h:titles', '🏆', 'change a champion or fix title history?', '🛠 Staff → 🏆 Titles → pick a belt: log a title match, vacate, set a #1 contender, or fix/add/delete a reign.'],
     ['ui:h:teams', '👥', 'make or change a team?', '🛠 Staff → 👥 Teams → ➕ New tag team / faction, or open one to add/remove members, rename or add a storyline.'],
-    ['ui:ai:h', '🤖', 'use the AI?', '/liljimmy in its channel can do anything the bot can (you confirm with ✅). More AI tools: 🛠 Staff → 📂 More → 🤖 AI & Lil Jimmy.']
+    ['ui:ai:h', '🤖', 'use the AI?', '/staffjimmy in its channel can do anything the bot can (you confirm with ✅). More AI tools: 🛠 Staff → 📂 More → 🤖 AI & Lil Jimmy.']
 ];
 GO_LISTS.help = [...HOW_MEMBER, ...HOW_STAFF].map(([v, e, q, a]) => [v, e, q, a]);
 

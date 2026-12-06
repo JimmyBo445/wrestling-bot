@@ -58,7 +58,7 @@ async function guild(guildId) {
 const CHANNEL_TARGETS = {
     gm: ['ai_gm_channel_id', '👔 Lil Jimmy'], news: ['ai_news_channel_id', '🚨 Breaking News'], promo: ['ai_promo_channel_id', '🎤 Promos & interviews'],
     social: ['ai_social_channel_id', '📱 Social media'], dirt: ['ai_dirt_channel_id', '📰 The Dirtsheets'],
-    weekly: ['ai_weekly_channel_id', '📺 FNLW Weekly'], assistant: ['ai_assistant_channel_id', '🤖 /liljimmy']
+    weekly: ['ai_weekly_channel_id', '📺 FNLW Weekly'], assistant: ['ai_assistant_channel_id', '🤖 /staffjimmy']
 };
 
 function statusLine(s, owner) {
@@ -87,7 +87,7 @@ async function settingsPanel(interaction, notice = null, work = null) {
             '',
             `👔 Lil Jimmy: ${ch(g.ai_gm_channel_id)} · 🚨 News: ${ch(g.ai_news_channel_id, g.ai_gm_channel_id ? 'Lil Jimmy\'s channel' : '_not set_')}`,
             `🎤 Promos: ${ch(g.ai_promo_channel_id)} · 📱 Social: ${ch(g.ai_social_channel_id)} · 📰 Dirtsheets: ${ch(g.ai_dirt_channel_id)}`,
-            `📺 Weekly: ${ch(g.ai_weekly_channel_id, g.ai_gm_channel_id ? 'Lil Jimmy\'s channel' : '_not set_')} · 🤖 /liljimmy: ${ch(g.ai_assistant_channel_id)}`,
+            `📺 Weekly: ${ch(g.ai_weekly_channel_id, g.ai_gm_channel_id ? 'Lil Jimmy\'s channel' : '_not set_')} · 🤖 /staffjimmy: ${ch(g.ai_assistant_channel_id)}`,
             `📝 Drafts for staff: ${ch(g.admin_channel_id, '_not set (📺 Channels → Staff reminders & bot alerts)_')}`,
             '',
             g.ai_post_now ? '⚡ **Your tools post right away** (📣 💬 📰 📬). Automatic drafts still wait for ✅ Post.' : '**Nothing the AI writes goes out on its own.** Staff press ✅ Post on every draft.',
@@ -595,10 +595,10 @@ async function titleCandidatesScreen(interaction, titleId, work = null) {
     });
 }
 
-// ------------------------------------------------------------------------- 🤖 /liljimmy buttons (4.0)
+// ------------------------------------------------------------------------- 🤖 /staffjimmy buttons (4.0)
 
 async function handleAssistantButton(interaction, a, id) {
-    requireAdmin(interaction, 'confirm /liljimmy actions');
+    requireAdmin(interaction, 'confirm /staffjimmy actions');
     if (a === 'f') return interaction.showModal(require('../utils/aiCommands').takeForm(id)); // 4.2: a command that needs a form
     const asst = require('../utils/aiAssistant');
     await interaction.deferUpdate();
@@ -617,7 +617,7 @@ async function handleAssistantButton(interaction, a, id) {
         }
     }
     const { rows } = idsOnMsg.length ? await pool.query(`SELECT id, summary FROM ai_actions WHERE id = ANY($1::bigint[]) AND status = 'pending' ORDER BY id`, [idsOnMsg]) : { rows: [] };
-    const left = require('../commands/liljimmy').actionRows(rows);
+    const left = require('../commands/staffjimmy').actionRows(rows);
     const prev = (interaction.message?.content || '').split('\n').filter((l) => l && !/nothing happens until you press/.test(l));
     return interaction.editReply({ content: [...prev, `${line} _(by <@${interaction.user.id}>)_`, rows.length ? 'Still waiting for ✅:' : null].filter(Boolean).join('\n'), components: left, allowedMentions: NOPING });
 }

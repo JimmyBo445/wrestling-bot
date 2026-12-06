@@ -1,4 +1,4 @@
-// 4.2: /liljimmy can do anything the bot can.
+// 4.2: /staffjimmy can do anything the bot can.
 //   • Commands: it reads the bot's own command list, fills in a command the way staff would type it (names are turned
 //     into the same picks the "/" menu's lists give), and runs it AS the staff member who pressed ✅, so every
 //     permission check is the normal one. Several steps can wait behind one ✅ (e.g. register 8 teams at once).
@@ -10,7 +10,7 @@ const { UserError } = require('./errors');
 
 const T = { SUB: 1, GROUP: 2, STRING: 3, INTEGER: 4, BOOLEAN: 5, USER: 6, CHANNEL: 7, ROLE: 8, MENTIONABLE: 9, NUMBER: 10, ATTACHMENT: 11 };
 const TYPE_NAME = { 3: 'text', 4: 'whole number', 5: 'true/false', 6: 'member', 7: 'channel', 8: 'role', 9: 'member or role', 10: 'number', 11: 'file' };
-const HIDDEN = new Set(['liljimmy']); // it can't call itself
+const HIDDEN = new Set(['staffjimmy']); // it can't call itself
 const MAX_STEPS = 20;
 const clip = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
@@ -271,7 +271,7 @@ async function runStep(client, guildId, userId, channelId, step, n, total) {
 
 function takeForm(key) {
     const f = forms.get(key);
-    if (!f || Date.now() - f.at > FORM_MS) throw new UserError('That form expired. Ask /liljimmy again, or run the command yourself.');
+    if (!f || Date.now() - f.at > FORM_MS) throw new UserError('That form expired. Ask /staffjimmy again, or run the command yourself.');
     return f.modal;
 }
 

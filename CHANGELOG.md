@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.11.0 — Lil Jimmy gets a personality · /staffjimmy
+- **`/liljimmy` is now `/staffjimmy`** (the staff assistant), so it isn't confused with pinging Lil Jimmy.
+- **Lil Jimmy has favorites now, and admits it, but stays a fair GM:**
+  - **🐐 GOATs:** Steve Jefferson, Juggernaut and Super Uso. Staff change them any time: `/staffjimmy add The Rock to Jimmy's GOATs`.
+  - **⭐ Favorites:** picked from real stats (momentum, 3+ win streaks, new champions). The top two stay; the others rotate weekly. Staff can pin extras.
+  - **🐶 Doghouse:** light kayfabe ribbing, **staff only** (`/staffjimmy put Seth in the doghouse for that promo`). Members can't change any of the lists.
+  - He only brings up his favorites when someone asks.
+  - **Fair where it counts:** records, titles and rules are the same answer for everyone; title shots, spots and characters get dodged for everyone (favorites too); still no predictions; favorites are about wrestlers, never the real players.
+- **Goofy stuff:** fake sponsors (Big Jimmy's Discount Mattresses…), Kevin his imaginary intern, getting names a little wrong on purpose (facts always use the right name), a food obsession. Used now and then, not every answer.
+- **Moods:** hyped right after a PLE or a busy week, grumpy on a dead week.
+- **He remembers you:** what you asked him in the last 7 days ("you again? third Cody question this week"), and what he said recently, so his takes stay consistent (or he flip-flops on purpose). Chats are kept 14 days.
+- **Smarter reading:** questions that just end in "card", "record", "rules" or "fins" ("did Penta and Bianca sign up for the SmackDown card") no longer get mistaken for a name lookup. Lil Jimmy can also check **who signed up** for the show.
+
 ## 4.10.2 — Full / current roster, smarter picture checks, odd questions
 - **🟢 Current roster / 📚 Full roster:** a button on the roster list and on the roster card pages. Current shows only wrestlers somebody plays (as themselves or as their 🟣 LuchaDerpy version); Full shows everyone, unclaimed too. Also `/directory show:Current roster`.
 - **Picture checks with @FNLW:** ask about one wrestler (`@FNLW does Cody have a background on his pic`), attach a picture (`@FNLW is this a render?`), ask about yours (`@FNLW is my picture a png`), or get the whole list. Answers say whether it's a clean see-through render, still has a background, or is missing.

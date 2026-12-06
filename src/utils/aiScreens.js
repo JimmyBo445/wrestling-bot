@@ -1,4 +1,4 @@
-// 4.2: /liljimmy can use the bot's buttons, menus and forms like a person.
+// 4.2: /staffjimmy can use the bot's buttons, menus and forms like a person.
 //   • browse: it replays a path of presses in PREVIEW mode. The database is read-only for that run and any Discord change
 //     (posting, editing, DMs, roles...) is refused, so looking around can never change anything. When a press tries to
 //     change something, preview stops there and says so.

@@ -79,7 +79,7 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
         const list = C.listCommands(client);
         assert.match(list, /\/team create: /);
         assert.match(list, /\/title /);
-        assert.doesNotMatch(list, /\/liljimmy/);
+        assert.doesNotMatch(list, /\/staffjimmy/);
         const opts = C.commandOptions(client, 'team');
         assert.match(opts, /\/team create[\s\S]*kind \(text, required, one of: tag \(Tag team\) \| faction \(Faction\)\)/);
         assert.match(opts, /member1 \(text, required, give the name/);
@@ -98,7 +98,7 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
                 { command: 'team', subcommand: 'create', options: { kind: 'Tag team', name: 'The Pair', member1: 'w2', member2: 'W3' } }] }]),
             say('Found 2 teams in #tag-team-names. Press ✅ to create them.')
         ];
-        const i = await run('liljimmy', null, { ask: 'register the teams people posted in #tag-team-names' }, ADM);
+        const i = await run('staffjimmy', null, { ask: 'register the teams people posted in #tag-team-names' }, ADM);
         // what the tools told Claude along the way
         const readOut = calls[1].messages.at(-1).content[0].content;
         assert.match(readOut, /\[m1\] Namep0 \(<@p0>\)[^\n]*The Duo — W0 and W1/);
@@ -124,7 +124,7 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
         script = [use(['propose_commands', { summary: 'Create 2 more teams', steps: [
             { command: 'team', subcommand: 'create', options: { kind: 'tag', name: 'Again', member1: 'W0', member2: 'W2' } },
             { command: 'team', subcommand: 'create', options: { kind: 'tag', name: 'Fresh', member1: 'W1', member2: 'W3' } }] }]), say('Ready.')];
-        let i = await run('liljimmy', null, { ask: 'two more teams' }, ADM);
+        let i = await run('staffjimmy', null, { ask: 'two more teams' }, ADM);
         const [id] = actionIds(i);
         await f.pool.query(`insert into teams (guild_id, name, division, created_by) values ('g1','Again','mens','x')`); // name taken meanwhile
         await click(`ui:la:y:${id}`, { message: lastPayload(i) });
@@ -133,7 +133,7 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
         assert.ok((await q(`select 1 from teams where name='Fresh'`)).length);
         await f.pool.query(`delete from teams where name in ('Again','Fresh')`);
         script = [use(['propose_send_message', { channel: 'liljimmy', text: 'hi' }]), say('ok')];
-        i = await run('liljimmy', null, { ask: 'say hi' }, ADM);
+        i = await run('staffjimmy', null, { ask: 'say hi' }, ADM);
         const p = await click(`ui:la:y:${actionIds(i)[0]}`, { message: lastPayload(i), admin: false, user: 'p1' });
         assert.match(text(p), /Only admins and staff/);
     });
@@ -166,7 +166,7 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
         assert.strictEqual(pv2.blocked, 'Discord');
         assert.strictEqual(await client.rest.request({ method: 'POST' }), 'sent POST', 'outside preview Discord works normally');
         script = [use(['browse_screens', { steps: path }]), use(['propose_clicks', { summary: 'Disband The Duo', steps: full }]), say('Press ✅ to disband The Duo.')];
-        const i = await run('liljimmy', null, { ask: 'disband the duo' }, ADM);
+        const i = await run('staffjimmy', null, { ask: 'disband the duo' }, ADM);
         assert.match(calls.at(-2).messages.at(-1).content[0].content, /Disband this team\?/);
         assert.strictEqual((await q(`select status from teams where id=$1`, [duo]))[0].status, 'active');
         posted.length = 0;
@@ -177,7 +177,7 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
 
     await t('unknown commands, options and missing required options are caught before ✅', async () => {
         const prep = (st) => C.prepareStep(client, G, 'admin1', 'chan1', st);
-        await assert.rejects(() => prep({ command: 'liljimmy' }), /There's no \/liljimmy/);
+        await assert.rejects(() => prep({ command: 'staffjimmy' }), /There's no \/staffjimmy/);
         await assert.rejects(() => prep({ command: 'team', subcommand: 'explode' }), /\/team has no "explode"/);
         await assert.rejects(() => prep({ command: 'team', subcommand: 'create', options: { kind: 'tag', name: 'A', member1: 'W0', member2: 'W1', colour: 'red' } }), /has no option colour/);
         await assert.rejects(() => prep({ command: 'team', subcommand: 'create', options: { kind: 'tag', member1: 'W0', member2: 'W1' } }), /needs name/);
@@ -207,7 +207,7 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
             ['propose_edit_message', { channel: 'tag-team-names', message_id: 'm1', text: 'x' }],
             ['propose_edit_message', { channel: 'tag-team-names', message_id: 'm3', text: 'Post your team names here! (closed)' }],
             ['propose_delete_messages', { channel: 'tag-team-names', message_ids: ['m1', 'm2', 'zzz'] }]), say('Ready.')];
-        const i = await run('liljimmy', null, { ask: 'clean up the team channel' }, ADM);
+        const i = await run('staffjimmy', null, { ask: 'clean up the team channel' }, ADM);
         assert.match(lastResults(), /only lets the bot edit its own messages/);
         const ids = actionIds(i);
         assert.strictEqual(ids.length, 3);
@@ -227,13 +227,13 @@ const actionIds = (i) => JSON.stringify(lastPayload(i).components || []).match(/
 
     await t('it is told what it can do, and the old specific actions still work alongside', async () => {
         script = [say('hi')];
-        await run('liljimmy', null, { ask: 'what can you do?' }, ADM);
+        await run('staffjimmy', null, { ask: 'what can you do?' }, ADM);
         const body = calls.at(-1);
         assert.match(body.system, /You can do ANYTHING the bot can do/);
         assert.match(body.system, /WHERE guild_id = 'g1'/);
         const names = body.tools.map((x) => x.name);
         for (const n of ['propose_clicks', 'browse_screens', 'propose_commands', 'query_database', 'read_channel', 'propose_delete_messages', 'propose_add_match', 'propose_interview']) assert.ok(names.includes(n), n);
-        const cmd = require('../src/commands/liljimmy').data.toJSON();
+        const cmd = require('../src/commands/staffjimmy').data.toJSON();
         assert.ok(cmd.options[0].description.length <= 100);
     });
 

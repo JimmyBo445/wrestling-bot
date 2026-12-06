@@ -290,6 +290,7 @@ const EXTRA_TOOLS = [
     { name: 'tournaments', description: 'Current and recent tournaments: status, division, title, winner.', input_schema: { type: 'object', properties: {} } },
     { name: 'legacy', description: 'Legacy accolades (Money in the Bank, Royal Rumble, Face of FNLW MVP, year-end awards) by year, and the Hall of Fame.', input_schema: { type: 'object', properties: {} } },
     { name: 'story_news', description: 'Recent storyline news: angles, heel/face turns, fines, suspensions.', input_schema: { type: 'object', properties: { days: { type: 'integer' } } } },
+    { name: 'signups', description: 'Show sign-ups: who signed up (wrestler and player) for the open or latest sign-up. kind "main" = RAW/SmackDown (Men\'s, Women\'s, Custom divisions), "lucha" = LuchaDerpy. Use it for "did X sign up", "who signed up for raw/smackdown".', input_schema: { type: 'object', properties: { kind: { type: 'string', enum: ['main', 'lucha'] } } } },
     { name: 'picture_check', description: 'Checks wrestler pictures. With a name: whether that wrestler\'s picture is a clean render/cut-out (see-through background) or still has a background, or is missing. Without a name: every wrestler whose picture still has a background, and everyone with no picture.', input_schema: { type: 'object', properties: { name: { type: 'string' } } } },
     { name: 'bounties_challenges', description: 'Open bounties (who has a price on their head, and the reward) and open challenges.', input_schema: { type: 'object', properties: {} } }
 ];
@@ -333,7 +334,8 @@ async function askJimmy(guildId, userId, question, history = [], buttons = []) {
     const { VOICES, DEFAULT_LORE } = require('../utils/aiVoices');
     const { rows } = await pool.query(`SELECT ai_lore FROM guilds WHERE guild_id = $1`, [guildId]);
     const lore = (rows[0]?.ai_lore && rows[0].ai_lore.trim()) || DEFAULT_LORE;
-    const system = `${VOICES.gm.about}\n\nLeague lore (background you can reference, never contradict):\n${lore}\n\nToday is ${new Date().toDateString()}. Divisions: ${Object.values(DIVISION_LABELS).join(', ')}.\n\n${JIMMY_ASK_RULES}`;
+    const persona = await require('../utils/jimmyPersona').promptBlock(guildId, userId); // 4.11: GOATs, favorites, doghouse, mood, gags, memory
+    const system = `${VOICES.gm.about}\n\nLeague lore (background you can reference, never contradict):\n${lore}\n\nToday is ${new Date().toDateString()}. Divisions: ${Object.values(DIVISION_LABELS).join(', ')}.\n\n${JIMMY_ASK_RULES}${persona ? `\n\n${persona}` : ''}`;
     const tools = [...A.READ_TOOLS.filter((t) => ASK_TOOLS_ALLOWED.includes(t.name)), ...EXTRA_TOOLS];
     // 4.9: follow-ups: the earlier messages of this reply thread come first
     const messages = [];
@@ -460,6 +462,7 @@ async function askTool(guildId, userId, name, a) {
     if (name === 'rulebook') return flat(await rulebook(guildId, a.section || ''));
     if (name === 'moves') return flat(await moves(guildId, a.name));
     if (name === 'next_ple') return flat(await nextPle(guildId));
+    if (name === 'signups') return signupsText(guildId, a.kind === 'lucha' ? 'lucha' : 'main'); // 4.11
     if (name === 'picture_check') return flat(a.name ? await pictureOf(guildId, a.name) : await pictureCheck(guildId)); // 4.10.1
     if (name === 'askers_wrestlers') return `${flat(await myStats(guildId, userId))}\n\n${flat(await myMatches(guildId, userId))}`;
     if (LEAGUE_TOOLS[name]) return LEAGUE_TOOLS[name](guildId, a);
@@ -473,6 +476,18 @@ const MOVE_WORDS = '(?:fins?|finishers?|finisher|moves?|moveset|move set|sigs?|s
 
 const PIC_TIP = 'A PNG render with a see-through background looks best: the cards cut the wrestler out and put them in front of the graphics.';
 const picEmbed = (title, text) => ({ embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setTitle(title).setDescription(clip(text, 4000))] });
+
+/** 4.11: who signed up for the open (or latest) show sign-up, by division. */
+async function signupsText(guildId, kind = 'main') {
+    const S = require('../utils/signupUtils');
+    const su = await S.latestSignup(guildId, { kind: kind === 'lucha' ? S.LUCHA_KIND : 'main' });
+    if (!su) return `There's no ${kind === 'lucha' ? 'LuchaDerpy ' : ''}sign-up yet.`;
+    const entries = await S.getEntries(su.id);
+    const by = new Map();
+    for (const e of entries) { if (!by.has(e.division)) by.set(e.division, []); by.get(e.division).push(e.name); }
+    return [`Sign-up: "${su.title}" (${su.status}${su.deadline ? `, deadline ${new Date(su.deadline).toDateString()}` : ''}). Note: one sign-up covers RAW and SmackDown; staff book the cards from it.`,
+        `${entries.length} signed up.`, ...[...by].map(([d, ns]) => `${DIVISION_LABELS[d] || d}: ${ns.join(', ')}`)].join('\n');
+}
 
 /** 4.10.2: is one wrestler's picture a render (see-through) or does it still have a background? */
 async function pictureOf(guildId, nameOrRow) {
@@ -537,6 +552,18 @@ async function pictureCheck(guildId) {
     return { embeds: [e] };
 }
 
+/**
+ * 4.11: does this look like a wrestler's name (so a quick lookup is right), or a whole question that only
+ * happens to end in "card", "record", "rules"…? ("did penta and bianca sign up for the smackdown card")
+ */
+function nameish(x) {
+    const v = String(x || '').trim().toLowerCase();
+    if (!v) return false;
+    if (v.split(/\s+/).length > 4) return false;
+    return !/^(did|does|do|is|are|was|were|who|what|whats|what's|when|where|why|how|can|could|will|would|should|has|have|if|which|tell|show|give|any|anyone|everyone|i|im|i'm|my|me|we|our|y'all|yall)\b/.test(v)
+        && !/\b(sign(ed)? ?up|signups?|the (raw|smackdown|luchaderpy|show|ple)|this week|tonight|next week|booked|on the card|for the|most|least|best|worst|fewest|longest|shortest|wins|losses|titles?|belts?|championships?|streak)\b/.test(v);
+}
+
 /** Text after the ping → { kind, args } (kind 'ai' = a free-form question). */
 function route(raw) {
     const t = String(raw || '').trim().replace(/\s+/g, ' ');
@@ -556,14 +583,14 @@ function route(raw) {
     if ((m = l.match(/^sign (?:me )?up(?: for (?:raw|smackdown|luchaderpy|the (?:next )?show|next show|the card))?(?:\s+(?:with|as|using))?\s*(.*)$/))) return { kind: 'signup', args: [m[1] || ''] };
     if ((m = t.match(/^request (finishers?|signatures?|sigs|moves?|moveset)\s+(?:for\s+)?([^:]+?)\s*:\s*([\s\S]+)$/i))) return { kind: 'movesreq', args: [m[2], m[1], m[3]] };
     if (/^(report (this|my match|it|the result|my result)|log (this|my match))\b/.test(l)) return { kind: 'report', args: [t] };
-    if ((m = l.match(new RegExp(`^${MOVE_WORDS}\\s+(?:for\\s+|of\\s+)?(.+)$`))) || (m = l.match(new RegExp(`^(.+?)(?:'s)?\\s+${MOVE_WORDS}$`)))) return { kind: 'moves', args: [m[1]] };
+    if ((m = l.match(new RegExp(`^${MOVE_WORDS}\\s+(?:for\\s+|of\\s+)?(.+)$`))) || (m = l.match(new RegExp(`^(.+?)(?:'s)?\\s+${MOVE_WORDS}$`)))) { if (nameish(m[1])) return { kind: 'moves', args: [m[1]] }; }
     if (/^(my|show my|what are my|when are my|where are my) ?(matches|match|card|cards)$/.test(l) || /^(when|what|where)('s| is)? my (next )?match$/.test(l) || l === 'my matches tonight') return { kind: 'mymatches' };
     if (/^(my )?(stats|record)$/.test(l) && l.startsWith('my')) return { kind: 'mystats' };
     if (/^(champs|champions|championships|titles|current champions|who are the champions|who are the champs)$/.test(l)) return { kind: 'champions' };
-    if ((m = l.match(/^(?:stats|record)\s+(?:for\s+|of\s+)?(.+)$/)) || (m = l.match(/^(.+?)(?:'s)?\s+(?:stats|record)$/))) return { kind: 'stats', args: [m[1]] };
-    if ((m = l.match(/^(?:who plays|whois|who owns|who has)\s+(.+)$/))) return { kind: 'whoplays', args: [m[1]] };
-    if ((m = l.match(/^(?:trading card|card)\s+(?:for\s+|of\s+)?(.+)$/)) || (m = l.match(/^(.+?)(?:'s)?\s+(?:trading card|card)$/))) return { kind: 'card', args: [m[1]] };
-    if ((m = l.match(/^(?:rules?|rulebook)(?:\s+(?:for|on))?(?:\s+(.+))?$/)) || (m = l.match(/^(.+?)\s+rules?$/))) return { kind: 'rules', args: [m[1] || ''] };
+    if ((m = l.match(/^(?:stats|record)\s+(?:for\s+|of\s+)?(.+)$/)) || (m = l.match(/^(.+?)(?:'s)?\s+(?:stats|record)$/))) { if (nameish(m[1])) return { kind: 'stats', args: [m[1]] }; }
+    if ((m = l.match(/^(?:who plays|whois|who owns|who has)\s+(.+)$/)) && nameish(m[1])) return { kind: 'whoplays', args: [m[1]] };
+    if ((m = l.match(/^(?:trading card|card)\s+(?:for\s+|of\s+)?(.+)$/)) || (m = l.match(/^(.+?)(?:'s)?\s+(?:trading card|card)$/))) { if (nameish(m[1])) return { kind: 'card', args: [m[1]] }; }
+    if ((m = l.match(/^(?:rules?|rulebook)(?:\s+(?:for|on))?(?:\s+(.+))?$/)) || (m = l.match(/^(.+?)\s+rules?$/))) { if (!m[1] || nameish(m[1])) return { kind: 'rules', args: [m[1] || ''] }; }
     if (/^(next )?(ple|ppv|pay ?per ?view|premium live event)$/.test(l) || /^when('s| is) the next (ple|ppv)$/.test(l)) return { kind: 'ple' };
     if ((m = t.match(/^(.{2,40}?)\s+(?:vs\.?|v\.?|versus)\s+(.{2,40}?)[?!.]*$/i)) && !/\s(who|what|would|should|could|can)\s/i.test(` ${t} `)) return { kind: 'h2h', args: [m[1], m[2]] };
     return { kind: 'ai', args: [t] };
@@ -591,6 +618,7 @@ async function answer(guildId, userId, text, opts = {}) {
         if (!(await require('../utils/ai').ready(guildId))) throw e;
         const buttons = [];
         const txt = await askJimmy(guildId, userId, text, opts.history || [], buttons);
+        await require('../utils/jimmyPersona').remember(guildId, userId, text, txt);
         const out = { embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setDescription(clip(txt, 4000))] };
         if (buttons.length) out.components = [new ActionRowBuilder().addComponents(...buttons.map(([id, label]) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary)))];
         return out;
@@ -665,6 +693,7 @@ async function answerRoute(guildId, userId, text, opts, r) {
         default: {
             const buttons = [];
             const text2 = await askJimmy(guildId, userId, a[0], opts.history || [], buttons);
+            await require('../utils/jimmyPersona').remember(guildId, userId, a[0], text2); // 4.11: "you again?" 
             const out = { embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setDescription(clip(text2, 4000))] };
             if (buttons.length) out.components = [new ActionRowBuilder().addComponents(...buttons.map(([id, label]) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary)))];
             return out;

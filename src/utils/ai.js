@@ -109,7 +109,7 @@ async function writeOnce({ guildId, feature, system, prompt, maxTokens = 600, us
 }
 
 /**
- * 4.0: one turn of a tool-using conversation (for /liljimmy). Returns Claude's raw reply { content, stop_reason }.
+ * 4.0: one turn of a tool-using conversation (for /staffjimmy). Returns Claude's raw reply { content, stop_reason }.
  */
 async function chat({ guildId, feature, system, messages, tools, maxTokens = 1200, userId = null }) {
     await requireReady(guildId);
