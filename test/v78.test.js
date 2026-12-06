@@ -154,6 +154,25 @@ const client = { user: { id: BOT } };
         assert.doesNotMatch(all, /popularity|77|missed/i);
     });
 
+    await t('4.7.2: Lil Jimmy gets more league lookups (all read-only) and may answer off-topic stuff from general knowledge', async () => {
+        const { rows: [ti] } = await f.pool.query(`SELECT id, name FROM titles WHERE guild_id = $1 AND division = 'mens' AND NOT is_tag_title LIMIT 1`, [G]);
+        await f.pool.query(`INSERT INTO title_reigns (guild_id, title_id, character_id, won_date, defenses, entered_by) VALUES ($1,$2,$3, CURRENT_DATE - 30, 2, 'admin1')`, [G, ti.id, seth]);
+        for (const n of Object.keys(A.LEAGUE_TOOLS)) {
+            const out = await A.askTool(G, 'u1', n, n === 'title_history' ? { title: ti.name.split(' ')[0] } : {});
+            assert.ok(typeof out === 'string' && out.length > 3, n);
+            assert.doesNotMatch(out, /popularity|missed/i, n);
+        }
+        assert.match(await A.askTool(G, 'u1', 'title_history', { title: ti.name }), /Seth Rollins: .* now \(current champion\), 30 days, 2 defenses/);
+        assert.match(await A.askTool(G, 'u1', 'league_leaders', {}), /Cody Rhodes 1-0/);
+        calls = [];
+        await ask('who would win in a fight, a bear or a shark?');
+        const names = calls[0].tools.map((x) => x.name);
+        for (const n of Object.keys(A.LEAGUE_TOOLS)) assert.ok(names.includes(n), `offers ${n}`);
+        assert.ok(!names.includes('query_database'));
+        assert.match(calls[0].system, /general knowledge/);
+        assert.match(calls[0].system, /No predictions about who will win upcoming FNLW matches/);
+    });
+
     await t('pings: answered with no mentions; plain messages, bots and replies without a ping are ignored; cooldown', async () => {
         let m = fakeMessage(`<@${BOT}> Miz fins`, { author: 'u7' });
         await A.onMessage(client, m);

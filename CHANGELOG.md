@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.7.2 — Lil Jimmy knows more
+- **More league knowledge** when you ping @FNLW with a question: full title lineages, the record book (longest reigns, most defenses, most reigns), league leaders (most wins, best win %), active feuds, tag teams and factions, tournaments, Legacy and the Hall of Fame, recent storyline news (angles, turns, fines), open bounties and open challenges. All read-only, still nothing staff-only.
+- **Off-topic questions too:** real wrestling history, sports, movies, games, food, "bear vs shark", random dumb stuff — Jimmy answers from general knowledge, in character. He keeps real WWE and FNLW apart.
+- Still: never yes to requests (title shots, spots, characters), never mentions staff, no FNLW match predictions, PG-13, stays out of politics/religion.
+
 ## 4.7.1 — Belts on the match cards
 - Title matches on the 📺 TV cards now show the **belt picture already uploaded for that title** (🛠 Manage this belt → 🖼 Belt picture, or `/title-extras belt-image`), in the middle between the two sides. In 3-way and bigger matches it sits just above the match name.
 - `/dreammatch match` shows it too when you pick a real title.
