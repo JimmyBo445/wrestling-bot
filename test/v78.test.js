@@ -171,6 +171,8 @@ const client = { user: { id: BOT } };
         assert.ok(!names.includes('query_database'));
         assert.match(calls[0].system, /general knowledge/);
         assert.match(calls[0].system, /No predictions about who will win upcoming FNLW matches/);
+        assert.match(calls[0].system, /cuss right back/);
+        assert.match(calls[0].system, /no slurs/);
     });
 
     await t('pings: answered with no mentions; plain messages, bots and replies without a ping are ignored; cooldown', async () => {

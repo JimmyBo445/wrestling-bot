@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.7.3 — Lil Jimmy talks back
+- Lil Jimmy can be a little R-rated now: crude jokes and some swearing now and then, and if someone cusses at him, he cusses right back (promo-style trash talk). Polite questions still get mostly clean answers.
+- Hard limits stay: no slurs or insults about race, religion, gender, sexuality, disability or looks; nothing sexual or graphic; no threats; trash talk aims at the wrestler, not the real person.
+
 ## 4.7.2 — Lil Jimmy knows more
 - **More league knowledge** when you ping @FNLW with a question: full title lineages, the record book (longest reigns, most defenses, most reigns), league leaders (most wins, best win %), active feuds, tag teams and factions, tournaments, Legacy and the Hall of Fame, recent storyline news (angles, turns, fines), open bounties and open challenges. All read-only, still nothing staff-only.
 - **Off-topic questions too:** real wrestling history, sports, movies, games, food, "bear vs shark", random dumb stuff — Jimmy answers from general knowledge, in character. He keeps real WWE and FNLW apart.
