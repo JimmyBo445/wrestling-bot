@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.6.2 — Fix: black clothing glitching on renders
+- Renders uploaded before 4.6 were saved on the bot's dark background. The new cards cut that background out again, but the match was too loose: black clothing touching the edge of the picture (like a black jacket) got cut out too and showed the card background through it.
+- Now only the exact old background colour is removed (it's very dark and slightly blue; black clothing isn't), so jackets, gear and hair stay solid. Background trapped between an arm and the body is still cleared.
+- Every picture's face position is checked again once with the new cut-out.
+- Re-uploading a render as a see-through PNG (kept as-is since 4.6.0) avoids this completely.
+
 ## 4.6.1 — /dreammatch
 - `/dreammatch match`: draw any match as a TV-card panel. Pick the show (RAW / SmackDown / LuchaDerpy), the match type (singles, tag 2v2 or 3v3, 2-on-1 handicap, triple threat, fatal 4-way, 5-way, 6-way), the wrestlers, and optionally a title, a stipulation and the gold MAIN EVENT tag.
 - `/dreammatch andnew`, `andstill`, `contender`: the #ANDNEW / #ANDSTILL / #1 CONTENDER graphic for anyone and any title. Optional tag partner, team name, colours (including PLE white & gold) and event name.

@@ -68,6 +68,21 @@ function fakeRender(w = 600, h = 800, color = '#c98d6b') {
         assert.ok(p.canvas.width < 260 && p.canvas.width > 180, `trimmed to the figure (${p.canvas.width})`);
         const d = p.canvas.getContext('2d');
         assert.ok(d.getImageData(Math.round(p.canvas.width / 2), 230, 1, 1).data[3] > 200, 'dark gear inside is not cleared');
+        // 4.6.2: a black jacket that touches the bottom and sides of the picture is NOT cut out (it used to glitch)
+        const j = createCanvas(500, 600), jx = j.getContext('2d');
+        jx.fillStyle = '#0d0d11'; jx.fillRect(0, 0, 500, 600);
+        jx.fillStyle = '#d0a080'; jx.beginPath(); jx.ellipse(250, 130, 70, 90, 0, 0, Math.PI * 2); jx.fill();
+        jx.fillStyle = '#0e0e0e'; jx.fillRect(0, 260, 500, 340); // jacket, edge to edge
+        jx.fillStyle = '#0d0d11'; jx.fillRect(40, 300, 60, 120); // background trapped between arm and body
+        const jp = prepare(await loadImage(j.toBuffer('image/jpeg', 88)));
+        assert.ok(jp.cutout);
+        const jd = jp.canvas.getContext('2d').getImageData(0, 0, jp.canvas.width, jp.canvas.height).data;
+        const alphaAt = (x, y) => jd[(y * jp.canvas.width + x) * 4 + 3];
+        const top = 600 - jp.canvas.height; // trimmed from the top
+        let holes = 0, total = 0;
+        for (let y = 440; y < 600; y += 5) for (let x = 0; x < 500; x += 5) { total++; if (alphaAt(x, y - top) < 128) holes++; }
+        assert.ok(holes / total < 0.02, `jacket kept (${holes}/${total} holes)`);
+        assert.ok(alphaAt(70, 360 - top) < 50, 'trapped background between arm and body is cleared');
         const photo = createCanvas(300, 300); const px = photo.getContext('2d'); px.fillStyle = '#4a7'; px.fillRect(0, 0, 300, 300);
         assert.strictEqual(prepare(await loadImage(photo.toBuffer('image/png'))).cutout, false, 'a normal photo stays a photo');
     });
@@ -80,14 +95,14 @@ function fakeRender(w = 600, h = 800, color = '#c98d6b') {
             const p = prepare(await loadImage(real));
             const face = await ff.faceOf('test:real', p.canvas, { cutout: true });
             assert.ok(face && !face.guess && face.h > 0.1 && face.h < 0.5 && face.y < 0.3, JSON.stringify(face));
-            const row = (await q(`SELECT face FROM render_faces WHERE url = 'test:real'`))[0];
+            const row = (await q(`SELECT face FROM render_faces WHERE url = 'v2:test:real'`))[0];
             assert.ok(row && row.face && Math.abs(row.face.h - face.h) < 1e-6, 'remembered in the database');
         }
         const p = prepare(await loadImage(fakeRender()));
         const g = await ff.faceOf('test:fake', p.canvas, { cutout: true });
         assert.ok(g && g.y < 0.25 && g.h > 0.05, `top of the figure is the head (${JSON.stringify(g)})`);
         await ff.forget('test:fake');
-        assert.strictEqual((await q(`SELECT 1 FROM render_faces WHERE url = 'test:fake'`)).length, 0);
+        assert.strictEqual((await q(`SELECT 1 FROM render_faces WHERE url LIKE '%test:fake'`)).length, 0);
     });
 
     await t('📺 TV card is the default; staff switch to Classic and back from 🧰 Card tools', async () => {

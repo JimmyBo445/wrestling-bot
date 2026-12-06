@@ -27,7 +27,8 @@ function loadDetector() {
     return detector;
 }
 
-const mem = new Map(); // url -> face|null
+const TRIM_VERSION = 'v2'; // 4.6.2: stricter cut-out of old flattened uploads
+const mem = new Map(); // key -> face|null
 let chain = Promise.resolve(); // one detection at a time
 
 let db = null;
@@ -77,7 +78,10 @@ function guess(canvas) {
  * Where the face is in this (already trimmed) picture: {x,y,w,h} as fractions. `key` (the picture URL) is used to
  * remember it. Never throws.
  */
-async function faceOf(key, canvas, { cutout = true } = {}) {
+async function faceOf(url, canvas, { cutout = true } = {}) {
+    // the face is stored relative to the trimmed picture, so a change in how pictures are trimmed/cut out
+    // (TRIM_VERSION) means checking again
+    const key = url ? `${TRIM_VERSION}:${url}` : null;
     const remembered = key && mem.has(key) ? mem.get(key) : undefined;
     let face = remembered;
     if (face === undefined && key) {
@@ -105,9 +109,9 @@ async function faceOf(key, canvas, { cutout = true } = {}) {
 
 /** Forget a picture (e.g. after it was replaced). */
 async function forget(url) {
-    mem.delete(url);
+    for (const k of [...mem.keys()]) if (k.endsWith(`:${url}`)) mem.delete(k);
     const q = dbq();
-    if (q) await q.query('DELETE FROM render_faces WHERE url = $1', [url]).catch(() => {});
+    if (q) await q.query(`DELETE FROM render_faces WHERE url = $1 OR url LIKE '%:' || $1`, [url]).catch(() => {});
 }
 
 module.exports = { faceOf, forget, loadDetector, _guess: guess };

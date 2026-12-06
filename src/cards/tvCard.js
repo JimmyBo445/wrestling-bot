@@ -41,7 +41,13 @@ const W = 1080;
  * Returns true if it changed anything.
  */
 function unflatten(p, W, H) {
-    const near = (i) => Math.abs(p[i] - 13) + Math.abs(p[i + 1] - 13) + Math.abs(p[i + 2] - 17) < 22;
+    // the old background survives JPEG as ~(13,12,17): very dark AND a little blue. Black clothing is usually neutral
+    // or warm, so it's kept (4.6.2: the old loose match ate into black jackets touching the picture's edges).
+    let tol = 9;
+    const near = (i) => {
+        const r = p[i], g = p[i + 1], b = p[i + 2];
+        return Math.abs(r - 13) + Math.abs(g - 13) + Math.abs(b - 17) <= tol && b - r >= 2 && b - g >= 2;
+    };
     let edge = 0, edgeTotal = 0;
     for (let x = 0; x < W; x += 4) { edgeTotal += 2; if (near(x * 4)) edge++; if (near(((H - 1) * W + x) * 4)) edge++; }
     for (let y = 0; y < H; y += 4) { edgeTotal += 2; if (near(y * W * 4)) edge++; if (near((y * W + W - 1) * 4)) edge++; }
@@ -50,10 +56,23 @@ function unflatten(p, W, H) {
     const push = (x, y) => { const k = y * W + x; if (!seen[k] && near(k * 4)) { seen[k] = 1; stack.push(k); } };
     for (let x = 0; x < W; x++) { push(x, 0); push(x, H - 1); }
     for (let y = 0; y < H; y++) { push(0, y); push(W - 1, y); }
-    while (stack.length) {
-        const k = stack.pop(), x = k % W, y = (k - x) / W;
-        p[k * 4 + 3] = 0;
-        if (x > 0) push(x - 1, y); if (x < W - 1) push(x + 1, y); if (y > 0) push(x, y - 1); if (y < H - 1) push(x, y + 1);
+    const drain = (onPixel) => {
+        while (stack.length) {
+            const k = stack.pop(), x = k % W, y = (k - x) / W;
+            onPixel(k);
+            if (x > 0) push(x - 1, y); if (x < W - 1) push(x + 1, y); if (y > 0) push(x, y - 1); if (y < H - 1) push(x, y + 1);
+        }
+    };
+    drain((k) => { p[k * 4 + 3] = 0; });
+    // background trapped between an arm and the body: any other sizeable patch of (almost exactly) that colour
+    tol = 4;
+    const minPatch = Math.max(150, Math.round(W * H * 0.0015));
+    for (let k0 = 0; k0 < W * H; k0++) {
+        if (seen[k0] || !near(k0 * 4)) continue;
+        seen[k0] = 1; stack.push(k0);
+        const patch = [];
+        drain((k) => patch.push(k));
+        if (patch.length >= minPatch) for (const k of patch) p[k * 4 + 3] = 0;
     }
     return true;
 }
@@ -371,4 +390,4 @@ async function renderTvCard(data) {
     return canvas.toBuffer('image/png');
 }
 
-module.exports = { renderTvCard, THEME, prepare, drawWrestler };
+module.exports = { renderTvCard, THEME, prepare, drawWrestler, _unflatten: unflatten };
