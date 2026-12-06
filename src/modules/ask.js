@@ -261,6 +261,7 @@ function help() {
         '`@FNLW card Cody`: their 🃏 trading card (front and back)',
         '`@FNLW what did I miss` · `@FNLW help me with a promo about Seth`',
         '`@FNLW make me a custom wrestler: a cursed 1920s magician` · reply to any message with `@FNLW translate`',
+        '`@FNLW which pictures still have backgrounds`: the picture check (and who has no picture)',
         '`@FNLW sign me up with Cody` · `@FNLW request finishers for Miz: …` · `@FNLW report this` (with your 2K result screenshot)',
         'Reply to any of my answers to ask a follow-up.',
         '`@FNLW champions`',
@@ -289,6 +290,7 @@ const EXTRA_TOOLS = [
     { name: 'tournaments', description: 'Current and recent tournaments: status, division, title, winner.', input_schema: { type: 'object', properties: {} } },
     { name: 'legacy', description: 'Legacy accolades (Money in the Bank, Royal Rumble, Face of FNLW MVP, year-end awards) by year, and the Hall of Fame.', input_schema: { type: 'object', properties: {} } },
     { name: 'story_news', description: 'Recent storyline news: angles, heel/face turns, fines, suspensions.', input_schema: { type: 'object', properties: { days: { type: 'integer' } } } },
+    { name: 'picture_check', description: 'Which wrestlers still have a background on their picture (not a see-through PNG render the cards can cut out), and which have no picture at all.', input_schema: { type: 'object', properties: {} } },
     { name: 'bounties_challenges', description: 'Open bounties (who has a price on their head, and the reward) and open challenges.', input_schema: { type: 'object', properties: {} } }
 ];
 
@@ -456,6 +458,7 @@ async function askTool(guildId, userId, name, a) {
     if (name === 'rulebook') return flat(await rulebook(guildId, a.section || ''));
     if (name === 'moves') return flat(await moves(guildId, a.name));
     if (name === 'next_ple') return flat(await nextPle(guildId));
+    if (name === 'picture_check') return flat(await pictureCheck(guildId)); // 4.10.1
     if (name === 'askers_wrestlers') return `${flat(await myStats(guildId, userId))}\n\n${flat(await myMatches(guildId, userId))}`;
     if (LEAGUE_TOOLS[name]) return LEAGUE_TOOLS[name](guildId, a);
     if (!ASK_TOOLS_ALLOWED.includes(name)) throw new UserError('Not available.');
@@ -466,12 +469,40 @@ async function askTool(guildId, userId, name, a) {
 
 const MOVE_WORDS = '(?:fins?|finishers?|finisher|moves?|moveset|move set|sigs?|signatures?)';
 
+/** 4.10.1: ✂️ pictures with a background + 🖼 wrestlers with no picture. */
+async function pictureCheck(guildId) {
+    const P = require('./pictures');
+    const { list, checked, unknown } = await P.backgroundList(guildId);
+    const { rows: none } = await pool.query(
+        `SELECT name, division FROM characters WHERE guild_id = $1 AND status = 'approved' AND image_url IS NULL
+           AND NOT (division = 'luchaderpy' AND base_character_id IS NOT NULL) ORDER BY division, lower(name)`, [guildId]);
+    const group = (rows) => {
+        const by = new Map();
+        for (const r of rows) { if (!by.has(r.division)) by.set(r.division, []); by.get(r.division).push(r.name); }
+        return [...by].map(([d, ns]) => `**${DIVISION_LABELS[d] || d}** (${ns.length}): ${ns.join(', ')}`).join('\n');
+    };
+    const e = new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setTitle('🖼 Picture check')
+        .setDescription(clip([
+            `✂️ **Still have a background: ${list.length}** _(of ${checked} pictures${unknown ? `, ${unknown} couldn't be opened` : ''})_`,
+            list.length ? group(list) : '🎉 None! Every picture is a clean cut-out.',
+            '',
+            `🖼 **No picture at all: ${none.length}**`,
+            none.length ? group(none) : '🎉 Everyone has one.',
+            '',
+            '_A PNG render with a see-through background looks best on the cards. Owners can press ✂️ Ask staff to cut it out in 🙋 My wrestlers._'
+        ].join('\n'), 4000));
+    return { embeds: [e] };
+}
+
 /** Text after the ping → { kind, args } (kind 'ai' = a free-form question). */
 function route(raw) {
     const t = String(raw || '').trim().replace(/\s+/g, ' ');
     const l = t.toLowerCase().replace(/[?!.]+$/, '');
     let m;
     if (!l || /^(help|commands|what can (you|u) do|menu)$/.test(l)) return { kind: 'help' };
+    // 4.10.1: ✂️ which pictures still have a background / no picture
+    if (/\b(pictures?|pics?|renders?|images?|photos?)\b/.test(l) && /\b(backgrounds?|cut ?outs?|not cut|transparent|see.?through)\b/.test(l)) return { kind: 'pictures' };
+    if (/\b(missing|no|without( a)?)\s+(pictures?|pics?|renders?|images?|photos?)\b/.test(l) || /\b(pictures?|renders?|images?) (are )?missing\b/.test(l)) return { kind: 'pictures' };
     // 4.10: 🎨 custom wrestler ideas · 🌐 translate (reply to a message with "@FNLW translate")
     if ((m = l.match(/^translate(?: (?:this|that|it|pls|please))?(?: (?:to|into) ([a-z ]{3,20}))?$/))) return { kind: 'translate', args: [m[1] ? m[1].trim().replace(/\b\w/g, (x) => x.toUpperCase()) : 'English'] };
     if ((m = t.match(/^(?:help me |can you |pls |please )?(?:make|create|design|build|invent|come up with)(?: me)?(?: an?)?(?: new)? custom (?:wrestler|character|superstar|gimmick)(?: idea)?(?: for me)?\s*[:\-,]?\s*([\s\S]*)$/i))
@@ -544,6 +575,7 @@ async function answer(guildId, userId, text, opts = {}) {
                 .setFooter({ text: 'Just a draft. Make it yours, then post it with 🎤 Cut a promo to earn momentum.' })],
             components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ui:mo:p').setLabel('🎤 Cut a promo').setStyle(ButtonStyle.Secondary))] };
         }
+        case 'pictures': return pictureCheck(guildId);
         case 'customidea': return require('./guru').customDraft(guildId, userId, a[0]);
         case 'translate': {
             const src = String(opts.refText || '').trim();
@@ -623,7 +655,7 @@ async function onMessage(client, message) {
         const kind = AI_KINDS.has(r.kind) ? 'ai' : 'lookup';
         const wait = cooled(message.guildId, message.author.id, kind, kind === 'ai' ? AI_COOLDOWN_MS : LOOKUP_COOLDOWN_MS);
         if (wait) { await message.react('⏳').catch(() => {}); return; }
-        if (kind === 'ai' || r.kind === 'h2h' || r.kind === 'card') message.channel.sendTyping?.().catch(() => {});
+        if (kind === 'ai' || r.kind === 'h2h' || r.kind === 'card' || r.kind === 'pictures') message.channel.sendTyping?.().catch(() => {});
         const image = [...(message.attachments?.values?.() || [])].find((x) => /^image\//.test(x.contentType || '') || /\.(png|jpe?g|webp)$/i.test(x.name || '')) || null;
         let payload;
         try {

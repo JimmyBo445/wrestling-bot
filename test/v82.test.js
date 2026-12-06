@@ -99,6 +99,17 @@ function photoPng() {
         await saveCharacterImage(seth, photoPng());
     });
 
+    await t('✂️ @FNLW answers "which pictures still have backgrounds" (no AI needed)', async () => {
+        assert.strictEqual(A.route('what superstars have pictures with backgrounds on them still').kind, 'pictures');
+        assert.strictEqual(A.route('who has no picture').kind, 'pictures');
+        calls = [];
+        const p = await A.answer(G, 'u1', 'what superstars have pictures with backgrounds on them still');
+        assert.strictEqual(calls.length, 0);
+        assert.match(flat(p), /Still have a background: 1/); assert.match(flat(p), /Seth Rollins/);
+        assert.match(flat(p), /No picture at all: 0/);
+        assert.match(await A.askTool(G, 'u1', 'picture_check', {}), /Seth Rollins/);
+    });
+
     await t('✂️ staff list from Card tools → Missing pictures', async () => {
         let i = await click('ui:ct:mp:raw', { private: true });
         assert.ok(ids(i).includes('ui:ct:bp:raw'));

@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.10.1 — Ask Lil Jimmy about pictures
+- `@FNLW which pictures still have backgrounds` (or "who has no picture", "missing renders"…) answers right away with the picture check: every wrestler whose picture still has a background, and everyone with no picture, by division. Lil Jimmy can also use it when you ask in your own words.
+
 ## 4.10.0 — Welcome channel, picture helper, custom wrestler ideas, translation
 - **👋 Welcome channel:** pick it in 🛠 Staff → 📺 Channels → 👋 Welcome new members. Lil Jimmy greets every new member there with how to get started and buttons for 🙋 Get a wrestler, 🆕 Make a custom wrestler and ❓ How it works. Questions go to <@1298849753689489423> or <@688219828384694336>. Their names show in the welcome, but they don't get pinged on every join. Only the new member is pinged.
 - **✂️ Picture check:** the bot spots pictures that have a background (so the cards can't cut the wrestler out). After uploading one, the member sees a warning. In 🙋 My wrestlers they get **✂️ Ask staff to cut it out**, which sends the picture to the approval channel. Staff press **📤 Upload the cut-out**, upload the PNG right in the form, and the member gets a DM.
