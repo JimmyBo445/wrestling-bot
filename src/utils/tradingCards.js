@@ -105,13 +105,36 @@ async function cardData(guild, c) {
     };
 }
 
-/** Front + back pictures as two attachments. */
-async function cardFiles(guild, c) {
+const slugOf = (c) => String(c.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'card';
+
+/** One side of the card as an attachment ('front' or 'back'). One picture at a time, so Discord shows it whole. */
+async function cardSide(guild, c, side = 'front') {
     const T = require('../cards/tradingCard');
     const data = await cardData(guild, c);
-    const slug = String(c.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'card';
-    const [front, back] = await Promise.all([T.renderFront(data), T.renderBack(data)]);
-    return [new AttachmentBuilder(front, { name: `${slug}-front.png` }), new AttachmentBuilder(back, { name: `${slug}-back.png` })];
+    const buf = side === 'back' ? await T.renderBack(data) : await T.renderFront(data);
+    return new AttachmentBuilder(buf, { name: `${slugOf(c)}-${side}.png` });
+}
+
+/** Front + back pictures as two attachments. */
+async function cardFiles(guild, c) {
+    return [await cardSide(guild, c, 'front'), await cardSide(guild, c, 'back')];
+}
+
+/**
+ * The card message: one side, with 🔄 to flip. `pub` = the public copy in the channel (anyone can flip it);
+ * otherwise the private copy, which also has 📣 Post it.
+ */
+async function cardMessage(guild, c, { side = 'front', pub = false } = {}) {
+    const other = side === 'front' ? 'back' : 'front';
+    const flipId = `ui:tc:${c.id}:${pub ? 'p' : ''}${other === 'back' ? 'bk' : 'fr'}`;
+    const buttons = [new ButtonBuilder().setCustomId(flipId).setLabel(other === 'back' ? '🔄 Flip to the back' : '🔄 Flip to the front').setStyle(ButtonStyle.Secondary)];
+    if (!pub) buttons.push(new ButtonBuilder().setCustomId(`ui:tc:${c.id}:pub`).setLabel('📣 Post it in this channel').setStyle(ButtonStyle.Primary));
+    return {
+        content: `🃏 **${c.name}**${side === 'back' ? ' · back' : ''}`,
+        files: [await cardSide(guild, c, side)],
+        components: [new ActionRowBuilder().addComponents(...buttons)],
+        allowedMentions: NO_MENTIONS
+    };
 }
 
 async function loadChar(guildId, id) {
@@ -120,23 +143,25 @@ async function loadChar(guildId, id) {
     return rows[0];
 }
 
-/** Buttons: `ui:tc:<id>` shows the card privately (with 📣 Post it), `ui:tc:<id>:pub` posts it in the channel. */
-async function handleButton(interaction, id, mode) {
+/**
+ * Buttons: `ui:tc:<id>` the card privately (front) · `:bk` / `:fr` flip the private one ·
+ * `:pub` post it in the channel · `:pbk` / `:pfr` flip the posted one (anyone can).
+ */
+async function handleButton(interaction, id, mode = '') {
     const c = await loadChar(interaction.guildId, id);
     if (mode === 'pub') {
         await interaction.deferReply();
-        const files = await cardFiles(interaction.guild, c);
-        return interaction.editReply({ content: `🃏 **${c.name}**`, files, allowedMentions: NO_MENTIONS });
+        return interaction.editReply(await cardMessage(interaction.guild, c, { side: 'front', pub: true }));
+    }
+    if (['bk', 'fr', 'pbk', 'pfr'].includes(mode)) {
+        await interaction.deferUpdate();
+        const msg = await cardMessage(interaction.guild, c, { side: mode.endsWith('bk') ? 'back' : 'front', pub: mode.startsWith('p') });
+        return interaction.editReply({ ...msg, attachments: [] }); // replace the old picture
     }
     await interaction.deferReply({ flags: EPHEMERAL });
-    const files = await cardFiles(interaction.guild, c);
-    return interaction.editReply({
-        content: `🃏 **${c.name}** · front and back`,
-        files,
-        components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`ui:tc:${c.id}:pub`).setLabel('📣 Post it in this channel').setStyle(ButtonStyle.Primary))]
-    });
+    return interaction.editReply(await cardMessage(interaction.guild, c, { side: 'front' }));
 }
 
 const cardButton = (characterId) => new ButtonBuilder().setCustomId(`ui:tc:${characterId}`).setLabel('🃏 Trading card').setStyle(ButtonStyle.Secondary);
 
-module.exports = { cardData, cardFiles, setNumber, handleButton, cardButton };
+module.exports = { cardData, cardFiles, cardSide, cardMessage, setNumber, handleButton, cardButton };

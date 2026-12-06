@@ -268,8 +268,10 @@ function bigRender(ctx, art, th, { headTop, bottom, cx = W / 2, minFace = 230, m
         return;
     }
     const f = art.face, fh = f.h * img.height, fy = f.y * img.height;
+    // 4.8.1: filling the card down to `bottom` comes first (a short render floating in the middle looks cheap);
+    // the face only caps the size when it would get silly-big
     let sc = Math.max(minFace / fh, (bottom - headTop) / (img.height - fy));
-    sc = Math.min(sc, maxFace / fh);
+    sc = Math.min(sc, Math.max(maxFace, 520) / fh);
     const dw = img.width * sc, dh = img.height * sc;
     const dx = cx - (f.x + f.w / 2) * img.width * sc, dy = headTop - fy * sc;
     let src = img;

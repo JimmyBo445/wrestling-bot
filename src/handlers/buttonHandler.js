@@ -410,6 +410,38 @@ async function handleButtonInteraction(interaction) {
         }
     }
 
+    // ---- 4.8.1: roster jump menu / find a wrestler (only the person who opened it) ----
+    if (id.startsWith('rosterj:') || id.startsWith('rosterf:') || id.startsWith('rosterm:')) {
+        const [kind, division, retired, ownerId] = id.split(':');
+        if (interaction.user.id !== ownerId) {
+            return respond(interaction, { content: 'This roster belongs to someone else. Use `/directory` to open your own.', flags: EPHEMERAL });
+        }
+        const R = require('../modules/roster');
+        if (kind === 'rosterf') {
+            const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
+            return interaction.showModal(new ModalBuilder().setCustomId(`rosterm:${division}:${retired}:${ownerId}`).setTitle('Find a wrestler')
+                .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('name').setLabel('Name (part of it is fine)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(60))));
+        }
+        let index = 0;
+        if (kind === 'rosterj') index = parseInt(interaction.values?.[0], 10) || 0;
+        else {
+            const q = String(interaction.fields.getTextInputValue('name') || '').trim();
+            const list = await R.rosterRows(interaction.guildId, division, retired === '1');
+            const { scoreName } = require('../modules/ask');
+            const best = list.map((r, i) => ({ i, s: scoreName(q, r.name) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0];
+            if (!best) return respond(interaction, { content: `No wrestler matching **${q.slice(0, 60)}** in this roster.`, flags: EPHEMERAL });
+            index = best.i;
+        }
+        await interaction.deferUpdate();
+        try {
+            return await interaction.editReply(await R.buildRosterPage(interaction.guild, { division, index, includeRetired: retired === '1', userId: ownerId }));
+        } catch (err) {
+            const known = err instanceof UserError;
+            if (!known) console.error('Roster jump failed:', err);
+            return interaction.followUp({ content: known ? `⚠️ ${err.message}` : '⚠️ Something went wrong on my side. Please try again.', flags: EPHEMERAL }).catch(() => {});
+        }
+    }
+
     // ---- public browsing menus: anyone can use ----
     if (interaction.isStringSelectMenu()) {
         if (id.startsWith('lb_cat_') || id.startsWith('lb_period_')) {

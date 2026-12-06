@@ -474,7 +474,7 @@ async function answer(guildId, userId, text, opts = {}) {
         case 'card': { // 4.8: 🃏 trading card, posted for everyone
             const c = await findWrestler(guildId, a[0]);
             const guild = opts.guild || { id: guildId };
-            return { content: `🃏 **${c.name}**`, files: await require('../utils/tradingCards').cardFiles(guild, c) };
+            return require('../utils/tradingCards').cardMessage(guild, c, { side: 'front', pub: true });
         }
         case 'rules': return rulebook(guildId, a[0]);
         case 'ple': return nextPle(guildId);

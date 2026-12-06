@@ -27,7 +27,7 @@ function loadDetector() {
     return detector;
 }
 
-const TRIM_VERSION = 'v2'; // 4.6.2: stricter cut-out of old flattened uploads
+const TRIM_VERSION = 'v3'; // v3 (4.8.1): better head guess when no face is found
 const mem = new Map(); // key -> face|null
 let chain = Promise.resolve(); // one detection at a time
 
@@ -65,7 +65,10 @@ function guess(canvas) {
     const W = canvas.width, H = canvas.height;
     const p = canvas.getContext('2d').getImageData(0, 0, W, H).data;
     const span = (y) => { let a = -1, b = -1; for (let x = 0; x < W; x++) if (p[(y * W + x) * 4 + 3] > 40) { if (a < 0) a = x; b = x; } return a < 0 ? null : [a, b]; };
-    let top = 0; while (top < H && !span(top)) top++;
+    // the head is the first row that's wide enough to be a head (skips a raised bat, a belt held overhead, a hand…)
+    let top = 0;
+    while (top < H) { const sp = span(top); if (sp && sp[1] - sp[0] >= W * 0.16) break; top++; }
+    if (top >= H) { top = 0; while (top < H && !span(top)) top++; }
     if (top >= H) return null;
     const row = Math.min(H - 1, Math.round(top + H * 0.1));
     const sp = span(row) || [0, W - 1];

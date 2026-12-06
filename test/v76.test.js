@@ -95,7 +95,7 @@ function fakeRender(w = 600, h = 800, color = '#c98d6b') {
             const p = prepare(await loadImage(real));
             const face = await ff.faceOf('test:real', p.canvas, { cutout: true });
             assert.ok(face && !face.guess && face.h > 0.1 && face.h < 0.5 && face.y < 0.3, JSON.stringify(face));
-            const row = (await q(`SELECT face FROM render_faces WHERE url = 'v2:test:real'`))[0];
+            const row = (await q(`SELECT face FROM render_faces WHERE url = 'v3:test:real'`))[0];
             assert.ok(row && row.face && Math.abs(row.face.h - face.h) < 1e-6, 'remembered in the database');
         }
         const p = prepare(await loadImage(fakeRender()));

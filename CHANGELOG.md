@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.8.1 — Trading card fixes + faster roster
+- **Renders fill the card:** the wrestler now always reaches down to the name plate/logo instead of floating small in the middle (e.g. Abyss). The face only limits the size when it would get huge.
+- **Better head-finding** when the face can't be detected (masks, face paint): something held up over the head (a bat, a belt) is no longer mistaken for the head. Every picture is checked again once.
+- **One picture at a time:** the card shows the **front** whole (no more cropped side-by-side preview), with **🔄 Flip to the back** / **Flip to the front**. The posted copy can be flipped by anyone. `@FNLW card` works the same way.
+- **Roster pages:** **🔤 Jump to a letter** menu and **🔍 Find a wrestler** (type part of a name) — no more pressing Next 194 times.
+
 ## 4.8.0 — 🃏 Trading cards
 - Every wrestler has a **trading card**: a front and a back, posted as two pictures.
 - **Each division has its own front design**: Men's = framed window with flames · Women's = chrome stars · Custom = neon light trails · Custom Women's = synthwave sunset · LuchaDerpy = old-school lucha libre poster. All with the FNLW logo, the division and a **set number** (e.g. 023/120, in the order wrestlers joined).

@@ -1,7 +1,7 @@
 // 4.8: 🃏 wrestler trading cards (front design per division + stats back), from buttons and @FNLW card.
 const assert = require('assert');
 const f = require('./fixtures');
-const { click, ids } = require('./mock');
+const { click, ids, text } = require('./mock');
 const { loadImage } = require('@napi-rs/canvas');
 
 let passed = 0, failed = 0;
@@ -56,14 +56,37 @@ const files = (i) => i.responses.flatMap((r) => r.p?.files || []);
         assert.deepStrictEqual(Object.keys(T.DESIGNS).sort(), ['custom', 'custom_womens', 'luchaderpy', 'mens', 'womens']);
     });
 
-    await t('🃏 button: shows front + back privately with 📣 Post it; posting puts both in the channel', async () => {
+    await t('🃏 button: the front privately (one picture, so Discord shows it whole), 🔄 flips, 📣 posts; anyone can flip the posted one', async () => {
         let i = await click(`ui:tc:${cody}`, P);
         assert.ok(i.ephemeral, 'private first');
-        assert.deepStrictEqual(files(i).map((x) => x.name), ['cody-rhodes-front.png', 'cody-rhodes-back.png']);
-        assert.ok(ids(i).includes(`ui:tc:${cody}:pub`));
+        assert.deepStrictEqual(files(i).map((x) => x.name), ['cody-rhodes-front.png']);
+        assert.ok(ids(i).includes(`ui:tc:${cody}:bk`) && ids(i).includes(`ui:tc:${cody}:pub`));
+        i = await click(`ui:tc:${cody}:bk`, P);
+        assert.deepStrictEqual(files(i).map((x) => x.name), ['cody-rhodes-back.png']);
+        assert.ok(ids(i).includes(`ui:tc:${cody}:fr`));
         i = await click(`ui:tc:${cody}:pub`, P);
         assert.ok(!i.ephemeral, 'public');
-        assert.strictEqual(files(i).length, 2);
+        assert.deepStrictEqual(files(i).map((x) => x.name), ['cody-rhodes-front.png']);
+        assert.ok(ids(i).includes(`ui:tc:${cody}:pbk`) && !ids(i).includes(`ui:tc:${cody}:pub`));
+        i = await click(`ui:tc:${cody}:pbk`, { admin: false, user: 'someoneelse' });
+        assert.deepStrictEqual(files(i).map((x) => x.name), ['cody-rhodes-back.png']);
+    });
+
+    await t('roster pages: 🔤 jump to a letter and 🔍 find a wrestler (no more pressing Next 100 times)', async () => {
+        const R = require('../src/modules/roster');
+        const jumps = R.letterJumps(Array.from({ length: 60 }, (_, k) => ({ name: `${String.fromCharCode(65 + (k % 26))}name${k}` })).sort((a, b) => a.name.localeCompare(b.name)));
+        assert.ok(jumps.length <= 25);
+        const page = await R.buildRosterPage({ id: G }, { division: 'mens', index: 0, includeRetired: false, userId: 'u1' });
+        const all = JSON.stringify(page.components);
+        assert.ok(all.includes('rosterj:mens:0:u1') && all.includes('rosterf:mens:0:u1'));
+        let i = await click('rosterj:mens:0:u1', { admin: false, user: 'u1', values: ['1'] });
+        assert.match(text(i), /2 of 2/);
+        i = await click('rosterm:mens:0:u1', { admin: false, user: 'u1', fields: { name: 'cody' } });
+        assert.match(text(i), /1 of 2/);
+        i = await click('rosterm:mens:0:u1', { admin: false, user: 'u1', fields: { name: 'zzzz' } });
+        assert.match(text(i), /No wrestler matching/);
+        i = await click('rosterj:mens:0:u1', { admin: false, user: 'u2', values: ['1'] });
+        assert.match(text(i), /belongs to someone else/);
     });
 
     await t('the button is on the stats screen, /character profile and the roster pages', async () => {
@@ -79,7 +102,8 @@ const files = (i) => i.responses.flatMap((r) => r.p?.files || []);
         assert.strictEqual(A.route('card cody').kind, 'card');
         assert.strictEqual(A.route("cody's card").kind, 'card');
         const p = await A.answer(G, 'u9', 'card cody rhodes');
-        assert.strictEqual(p.files.length, 2);
+        assert.strictEqual(p.files.length, 1);
+        assert.ok(JSON.stringify(p.components).includes(`ui:tc:${cody}:pbk`));
         assert.match(p.content, /Cody Rhodes/);
     });
 
