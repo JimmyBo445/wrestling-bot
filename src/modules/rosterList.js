@@ -16,7 +16,9 @@ const data = new SlashCommandBuilder()
     .addStringOption((o) => o.setName('division').setDescription('Just one division (default: all)').setRequired(false).addChoices(...DIVISION_CHOICES))
     .addStringOption((o) => o.setName('sort').setDescription('How to list it (default: wrestlers A to Z)').setRequired(false)
         .addChoices({ name: 'Wrestlers A to Z', value: 'wrestler' }, { name: 'Grouped by player', value: 'player' }))
-    .addBooleanOption((o) => o.setName('include_retired').setDescription('Also list retired wrestlers (default: no)').setRequired(false));
+    .addBooleanOption((o) => o.setName('include_retired').setDescription('Also list retired wrestlers (default: no)').setRequired(false))
+    .addStringOption((o) => o.setName('show').setDescription('Full roster or only wrestlers someone plays (default: full)').setRequired(false)
+        .addChoices({ name: 'Full roster (every wrestler)', value: 'full' }, { name: 'Current roster (only wrestlers someone plays)', value: 'current' }));
 
 /** Splits lines into embed-sized pieces. */
 function chunk(lines, max = MAX_DESC) {
@@ -31,9 +33,9 @@ function chunk(lines, max = MAX_DESC) {
 }
 
 /** Builds the embeds for the list. Exported for tests. */
-async function buildRosterList(guildId, { division = null, sort = 'wrestler', includeRetired = false } = {}) {
-    const rows = await rosterRows(guildId, { statuses: includeRetired ? ['approved', 'retired'] : ['approved'], division });
-    if (!rows.length) throw new UserError(division ? `There are no ${includeRetired ? '' : 'active '}wrestlers in the ${DIVISION_LABELS[division]} division yet.` : 'There are no wrestlers yet.');
+async function buildRosterList(guildId, { division = null, sort = 'wrestler', includeRetired = false, currentOnly = false } = {}) {
+    const rows = await rosterRows(guildId, { statuses: includeRetired ? ['approved', 'retired'] : ['approved'], division, currentOnly });
+    if (!rows.length) throw new UserError(currentOnly ? `Nobody is playing ${division ? `a ${DIVISION_LABELS[division]} wrestler` : 'a wrestler'} yet.` : division ? `There are no ${includeRetired ? '' : 'active '}wrestlers in the ${DIVISION_LABELS[division]} division yet.` : 'There are no wrestlers yet.');
     const [titles, teams] = await Promise.all([currentTitles(guildId), activeTeams(guildId)]);
     const mark = (c) => `${titles.has(String(c.id)) ? ' 🏆' : ''}${c.status === 'retired' ? ' _(retired)_' : ''}`;
     const who = (c) => {
@@ -74,7 +76,7 @@ async function buildRosterList(guildId, { division = null, sort = 'wrestler', in
         }
     }
     const players = new Set(rows.filter((c) => !c.unclaimed).map((c) => c.discord_id)).size;
-    embeds[embeds.length - 1].setFooter({ text: `${rows.length} wrestler${rows.length === 1 ? '' : 's'} · ${players} player${players === 1 ? '' : 's'} · 🏆 = current champion · /whois for one wrestler · /directory page:Roster cards for pictures` });
+    embeds[embeds.length - 1].setFooter({ text: `${currentOnly ? '👥 Current roster (only wrestlers someone plays) · ' : '📚 Full roster · '}${rows.length} wrestler${rows.length === 1 ? '' : 's'} · ${players} player${players === 1 ? '' : 's'} · 🏆 = current champion · /whois for one wrestler · /directory page:Roster cards for pictures` });
     return embeds;
 }
 
@@ -101,12 +103,13 @@ module.exports = {
         if (!interaction.options.getBoolean('include_retired')) {
             const { rosterListPayload } = require('./menus');
             return respond(interaction, await rosterListPayload(interaction.guildId, {
-                division: interaction.options.getString('division') || 'all', sort: interaction.options.getString('sort') || 'wrestler', page: 0 }));
+                division: interaction.options.getString('division') || 'all', sort: `${interaction.options.getString('sort') || 'wrestler'}${interaction.options.getString('show') === 'current' ? '.c' : ''}`, page: 0 }));
         }
         const embeds = await buildRosterList(interaction.guildId, {
             division: interaction.options.getString('division'),
             sort: interaction.options.getString('sort') || 'wrestler',
-            includeRetired: interaction.options.getBoolean('include_retired') || false
+            includeRetired: interaction.options.getBoolean('include_retired') || false,
+            currentOnly: interaction.options.getString('show') === 'current'
         });
         const [first, ...rest] = toMessages(embeds);
         await respond(interaction, { embeds: first, allowedMentions: NO_MENTIONS });

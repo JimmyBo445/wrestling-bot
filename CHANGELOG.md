@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.10.2 — Full / current roster, smarter picture checks, odd questions
+- **🟢 Current roster / 📚 Full roster:** a button on the roster list and on the roster card pages. Current shows only wrestlers somebody plays (as themselves or as their 🟣 LuchaDerpy version); Full shows everyone, unclaimed too. Also `/directory show:Current roster`.
+- **Picture checks with @FNLW:** ask about one wrestler (`@FNLW does Cody have a background on his pic`), attach a picture (`@FNLW is this a render?`), ask about yours (`@FNLW is my picture a png`), or get the whole list. Answers say whether it's a clean see-through render, still has a background, or is missing.
+- **Odd questions:** when a quick lookup can't make sense of a question (typos, slang, weird wording), Lil Jimmy reads the whole question instead of saying "I couldn't find…". He's also told to work out what people mean, and to check all his lookups before saying he doesn't know.
+
 ## 4.10.1 — Ask Lil Jimmy about pictures
 - `@FNLW which pictures still have backgrounds` (or "who has no picture", "missing renders"…) answers right away with the picture check: every wrestler whose picture still has a background, and everyone with no picture, by division. Lil Jimmy can also use it when you ask in your own words.
 

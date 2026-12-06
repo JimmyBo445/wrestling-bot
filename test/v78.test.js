@@ -80,7 +80,7 @@ const client = { user: { id: BOT } };
         assert.match(await ask('mizz fins'), /Skull Crushing Finale|More than one/);
         assert.match(await ask('cody rhods moves'), /Cody Rhodes/);
         assert.match(await ask('cody moves'), /not set yet/);
-        assert.match(await ask('nobodyatall fins'), /couldn't find/);
+        assert.match(await ask('nobodyatall fins'), /Jimmy says hi/); // 4.10.2: Lil Jimmy reads questions a lookup can't place
     });
 
     await t('who plays, champions, stats, head-to-head', async () => {

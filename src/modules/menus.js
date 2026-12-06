@@ -288,12 +288,23 @@ async function handleHome(interaction, section, arg) {
 
 async function rosterListPayload(guildId, { division = 'all', sort = 'wrestler', page = 0, includeRetired = false, extras = false } = {}) {
     const { buildRosterList, toMessages } = require('./rosterList');
-    const pages = toMessages(await buildRosterList(guildId, { division: division === 'all' ? null : division, sort, includeRetired }));
+    // 4.10.2: "wrestler.c" / "player.c" = the current roster (only wrestlers someone plays)
+    const current = String(sort).endsWith('.c');
+    const base = String(sort).replace(/\.c$/, '') === 'player' ? 'player' : 'wrestler';
+    const cs = (s) => `${s}${current ? '.c' : ''}`;
+    let built;
+    try { built = await buildRosterList(guildId, { division: division === 'all' ? null : division, sort: base, includeRetired, currentOnly: current }); } catch (e) {
+        if (!(e instanceof UserError) || !current) throw e;
+        built = [new EmbedBuilder().setColor(0x95A5A6).setTitle('👥 Current roster').setDescription(e.message)];
+    }
+    const pages = toMessages(built);
+    sort = cs(base);
     const p = Math.min(Math.max(0, page), pages.length - 1);
     // extras = opened from the home menu: also offer the Hall of Fame and the injury report (ids end in :x)
     const id = (d, s, n) => `ui:l:${d}:${s}:${n}${extras ? ':x' : ''}`;
     const divRows = require('../utils/panelKit').rows5([['all', 'All'], ...Object.entries(DIVISION_LABELS)].map(([d, l]) => btn(id(d, sort, 0), l, d === division ? ButtonStyle.Primary : ButtonStyle.Secondary))); // 3.15
-    const nav = [btn(id(division, sort === 'player' ? 'wrestler' : 'player', 0), sort === 'player' ? '🔤 A to Z' : '👥 By player')];
+    const nav = [btn(id(division, cs(base === 'player' ? 'wrestler' : 'player'), 0), base === 'player' ? '🔤 A to Z' : '👥 By player'),
+        btn(id(division, current ? base : `${base}.c`, 0), current ? '📚 Full roster' : '🟢 Current roster', current ? ButtonStyle.Primary : ButtonStyle.Secondary)];
     if (pages.length > 1) {
         nav.push(btn(id(division, sort, p - 1), '◀', ButtonStyle.Secondary, p === 0), btn(`ui:x:${p}`, `${p + 1} / ${pages.length}`, ButtonStyle.Secondary, true), btn(id(division, sort, p + 1), '▶', ButtonStyle.Secondary, p >= pages.length - 1));
     }

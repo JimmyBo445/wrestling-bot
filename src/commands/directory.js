@@ -19,7 +19,9 @@ require('../utils/slim').asScreen(module.exports, {
         { type: 3, name: 'page', description: 'What to open (default: the roster list)', required: false,
             choices: [{ name: 'Roster list', value: 'list' }, { name: 'Roster cards (flip through)', value: 'roster' }, { name: 'Hall of Fame', value: 'hof' }, { name: 'Injury report', value: 'injuries' }] },
         { type: 3, name: 'division', description: 'Only one division', required: false,
-            choices: Object.entries(require('../utils/discordHelpers').DIVISION_LABELS).map(([value, name]) => ({ name, value })) }
+            choices: Object.entries(require('../utils/discordHelpers').DIVISION_LABELS).map(([value, name]) => ({ name, value })) },
+        { type: 3, name: 'show', description: 'Full roster, or only wrestlers someone plays (default: full)', required: false, // 4.10.2
+            choices: [{ name: 'Full roster (every wrestler)', value: 'full' }, { name: 'Current roster (only wrestlers someone plays)', value: 'current' }] }
     ],
     screen: (i) => require('../modules/screens').directoryScreen(i)
 });

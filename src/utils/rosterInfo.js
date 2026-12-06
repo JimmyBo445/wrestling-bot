@@ -5,9 +5,11 @@ const { pool } = require('../db/pool');
  * Every wrestler in the server with its player. statuses: which character statuses to include.
  * 3.15: 🟣 LuchaDerpy versions nobody plays are left out; Men's rows carry lucha_discord_id (who has them as 🟣).
  */
-async function rosterRows(guildId, { statuses = ['approved'], division = null, ownerDiscordId = null } = {}) {
+async function rosterRows(guildId, { statuses = ['approved'], division = null, ownerDiscordId = null, currentOnly = false } = {}) {
     const params = [guildId, statuses];
     let extra = '';
+    // 4.10.2: current roster = only wrestlers somebody plays (as themselves, or as their 🟣 LuchaDerpy version)
+    if (currentOnly) extra += ` AND (NOT u.is_placeholder OR EXISTS (SELECT 1 FROM characters l JOIN users lu ON lu.id = l.owner_id WHERE l.base_character_id = c.id AND l.status = 'approved' AND NOT lu.is_placeholder))`;
     if (division) { params.push(division); extra += ` AND c.division = $${params.length}`; }
     if (ownerDiscordId) { params.push(ownerDiscordId); extra += ` AND u.discord_id = $${params.length}`; }
     const { rows } = await pool.query(

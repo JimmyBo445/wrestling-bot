@@ -30,7 +30,7 @@ const eph = (i) => i.ephemeral === true || i.responses.some((r) => (Number(r.p?.
         assert.deepStrictEqual(opts('stats'), ['wrestler', 'player', 'show_everyone']);
         assert.deepStrictEqual(opts('standings'), ['board', 'show_everyone']);
         assert.deepStrictEqual(opts('legacy'), ['wrestler', 'player', 'show_everyone']);
-        assert.deepStrictEqual(opts('directory'), ['page', 'division', 'show_everyone']);
+        assert.deepStrictEqual(opts('directory'), ['page', 'division', 'show', 'show_everyone']);
         assert.deepStrictEqual(opts('feud'), ['feud', 'show_everyone']);
         assert.deepStrictEqual(opts('contract'), ['wrestler', 'show_everyone']);
         assert.deepStrictEqual(opts('team'), ['create', 'view']);

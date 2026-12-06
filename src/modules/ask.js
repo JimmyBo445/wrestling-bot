@@ -290,7 +290,7 @@ const EXTRA_TOOLS = [
     { name: 'tournaments', description: 'Current and recent tournaments: status, division, title, winner.', input_schema: { type: 'object', properties: {} } },
     { name: 'legacy', description: 'Legacy accolades (Money in the Bank, Royal Rumble, Face of FNLW MVP, year-end awards) by year, and the Hall of Fame.', input_schema: { type: 'object', properties: {} } },
     { name: 'story_news', description: 'Recent storyline news: angles, heel/face turns, fines, suspensions.', input_schema: { type: 'object', properties: { days: { type: 'integer' } } } },
-    { name: 'picture_check', description: 'Which wrestlers still have a background on their picture (not a see-through PNG render the cards can cut out), and which have no picture at all.', input_schema: { type: 'object', properties: {} } },
+    { name: 'picture_check', description: 'Checks wrestler pictures. With a name: whether that wrestler\'s picture is a clean render/cut-out (see-through background) or still has a background, or is missing. Without a name: every wrestler whose picture still has a background, and everyone with no picture.', input_schema: { type: 'object', properties: { name: { type: 'string' } } } },
     { name: 'bounties_challenges', description: 'Open bounties (who has a price on their head, and the reward) and open challenges.', input_schema: { type: 'object', properties: {} } }
 ];
 
@@ -319,6 +319,8 @@ const JIMMY_ASK_RULES = [
     '- Tone: you can be a little R-rated: crude jokes and some swearing are fine now and then. If someone cusses at you, cuss right back at them (trash talk, wrestling-promo style). If they\'re polite, keep it mostly clean.',
     '- Hard limits, even when cussing: no slurs or insults about race, religion, gender, sexuality, disability or looks; nothing sexual or graphic; no threats; no real-life personal info about anyone; no medical/legal/money advice beyond a joke; stay out of real-world politics and religion (joke your way out). Trash-talk the wrestler/kayfabe, not the real person.',
     '- No predictions about who will win upcoming FNLW matches (people got hurt by that before): dodge with a GM line.',
+    '- People ask in odd ways: slang, typos, nicknames, half sentences, all caps, emojis, other languages. Work out what they most likely mean and answer THAT. Only if it could really mean two different things, answer the likelier one and ask one short question about the other.',
+    '- Before you say you don\'t know or can\'t see something about FNLW, check your lookups: there is one for most things (wrestlers, players, records, titles, pictures, rules, PLEs, feuds, teams, Legacy…). Use more than one if you need to, and try a shorter or different name if a search finds nothing.',
     '- "How do I…" questions: answer in a sentence or two AND add the matching shortcut button with add_button.',
     '- Language: answer in the same language the member wrote in (Spanish → Spanish, etc.). Keep wrestler and title names as they are.',
     '- Short: 1 to 6 sentences, Discord style. No headings. Don\'t wrap the answer in quotes.'
@@ -458,7 +460,7 @@ async function askTool(guildId, userId, name, a) {
     if (name === 'rulebook') return flat(await rulebook(guildId, a.section || ''));
     if (name === 'moves') return flat(await moves(guildId, a.name));
     if (name === 'next_ple') return flat(await nextPle(guildId));
-    if (name === 'picture_check') return flat(await pictureCheck(guildId)); // 4.10.1
+    if (name === 'picture_check') return flat(a.name ? await pictureOf(guildId, a.name) : await pictureCheck(guildId)); // 4.10.1
     if (name === 'askers_wrestlers') return `${flat(await myStats(guildId, userId))}\n\n${flat(await myMatches(guildId, userId))}`;
     if (LEAGUE_TOOLS[name]) return LEAGUE_TOOLS[name](guildId, a);
     if (!ASK_TOOLS_ALLOWED.includes(name)) throw new UserError('Not available.');
@@ -468,6 +470,47 @@ async function askTool(guildId, userId, name, a) {
 // ------------------------------------------------------------------------------------------------ routing
 
 const MOVE_WORDS = '(?:fins?|finishers?|finisher|moves?|moveset|move set|sigs?|signatures?)';
+
+const PIC_TIP = 'A PNG render with a see-through background looks best: the cards cut the wrestler out and put them in front of the graphics.';
+const picEmbed = (title, text) => ({ embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setTitle(title).setDescription(clip(text, 4000))] });
+
+/** 4.10.2: is one wrestler's picture a render (see-through) or does it still have a background? */
+async function pictureOf(guildId, nameOrRow) {
+    const c = typeof nameOrRow === 'object' ? nameOrRow : await findWrestler(guildId, nameOrRow);
+    let row = c;
+    if (!c.image_url && c.division === 'luchaderpy' && c.base_character_id) row = (await pool.query(`SELECT * FROM characters WHERE id = $1`, [c.base_character_id])).rows[0] || c;
+    const st = await require('./pictures').status(row);
+    const text = {
+        none: `🖼 **${c.name}** doesn't have a picture yet, so the cards show a silhouette. ${PIC_TIP}`,
+        cutout: `✅ **${c.name}**'s picture is a clean render: see-through background, so the cards cut them out perfectly.`,
+        background: `✂️ **${c.name}**'s picture still has a background, so the cards can't cut them out. ${PIC_TIP} Their player can press ✂️ Ask staff to cut it out in 🙋 My wrestlers.`,
+        unknown: `🤔 I couldn't open **${c.name}**'s picture to check it. Try uploading it again.`
+    }[st];
+    return picEmbed(`🖼 Picture check: ${c.name}`, text);
+}
+
+/** 4.10.2: is an attached picture a render (see-through background)? */
+async function pictureOfUpload(att) {
+    const buf = await require('../utils/imageUrl').downloadImage(att.url).catch(() => null);
+    if (!buf) throw new UserError('I couldn\'t open that picture. Try uploading it again.');
+    let cut;
+    try { cut = await require('./pictures').isCutoutBuffer(buf); } catch (_) { throw new UserError('I couldn\'t read that picture. Try a PNG or JPG.'); }
+    return picEmbed('🖼 Picture check', cut
+        ? '✅ That one\'s a clean render: see-through background. The cards will cut it out perfectly.'
+        : `✂️ That picture has a background (it's a photo or a flattened image, not a see-through render). ${PIC_TIP}`);
+}
+
+/** A wrestler named somewhere in a sentence ("does cody's pic have a background"), or null. */
+async function namedWrestler(guildId, text) {
+    const words = String(text).toLowerCase().replace(/<@[!&]?\d+>/g, ' ').replace(/[^a-z0-9' .-]/g, ' ').replace(/'s\b/g, '').split(/\s+/).filter(Boolean);
+    const STOP = new Set('does do is has have the a an my his her their pic pics picture pictures render renders image images photo photos background backgrounds bg still on it this that who which what superstars wrestlers wrestler any cut out cutout png transparent see through no missing with without check of for and or are got them they theyre all every everyone everybody roster people guys girls how many there need needs yet list show tell can you should still from in at to on yo hey lol pls please real proper right now one ones some any did was were been currently'.split(' '));
+    const toks = words.filter((w) => w.length >= 3 && !STOP.has(w)).flatMap((w) => (/[^s]s$/.test(w) ? [w, w.slice(0, -1)] : [w])); // "seths" → seth
+    if (!toks.length) return null;
+    const { rows } = await pool.query(`SELECT c.*, u.discord_id FROM characters c JOIN users u ON u.id = c.owner_id WHERE c.guild_id = $1 AND c.status IN ('approved','retired')`, [guildId]);
+    const phrase = toks.join(' ');
+    const best = rows.map((r) => ({ r, s: Math.max(scoreName(phrase, r.name), ...toks.map((w) => scoreName(w, r.name))) })).sort((x, y) => y.s - x.s)[0];
+    return best && best.s >= 70 ? best.r : null;
+}
 
 /** 4.10.1: ✂️ pictures with a background + 🖼 wrestlers with no picture. */
 async function pictureCheck(guildId) {
@@ -501,7 +544,7 @@ function route(raw) {
     let m;
     if (!l || /^(help|commands|what can (you|u) do|menu)$/.test(l)) return { kind: 'help' };
     // 4.10.1: ✂️ which pictures still have a background / no picture
-    if (/\b(pictures?|pics?|renders?|images?|photos?)\b/.test(l) && /\b(backgrounds?|cut ?outs?|not cut|transparent|see.?through)\b/.test(l)) return { kind: 'pictures' };
+    if (/\b(pictures?|pics?|renders?|images?|photos?|pngs?|this|it|mine)\b/.test(l) && /\b(backgrounds?|bg|cut ?outs?|not cut|transparent|see.?through|a render|real render|png)\b/.test(l)) return { kind: 'pictures', args: [t] };
     if (/\b(missing|no|without( a)?)\s+(pictures?|pics?|renders?|images?|photos?)\b/.test(l) || /\b(pictures?|renders?|images?) (are )?missing\b/.test(l)) return { kind: 'pictures' };
     // 4.10: 🎨 custom wrestler ideas · 🌐 translate (reply to a message with "@FNLW translate")
     if ((m = l.match(/^translate(?: (?:this|that|it|pls|please))?(?: (?:to|into) ([a-z ]{3,20}))?$/))) return { kind: 'translate', args: [m[1] ? m[1].trim().replace(/\b\w/g, (x) => x.toUpperCase()) : 'English'] };
@@ -536,8 +579,25 @@ function cooled(guildId, userId, kind, ms) {
 }
 
 /** What the bot answers for this text (no Discord message needed; used by tests). */
+/**
+ * 4.10.2: when a quick lookup can't find what it was looking for (the question was worded oddly,
+ * e.g. "request finishers for Cody: ..." read as a moves lookup), Lil Jimmy reads the whole question instead.
+ */
+const FALLBACK_KINDS = new Set(['moves', 'stats', 'whoplays', 'card', 'h2h', 'rules', 'pictures']);
 async function answer(guildId, userId, text, opts = {}) {
     const r = route(text);
+    try { return await answerRoute(guildId, userId, text, opts, r); } catch (e) {
+        if (!(e instanceof UserError) || !FALLBACK_KINDS.has(r.kind) || /More than one wrestler matches/.test(e.message)) throw e;
+        if (!(await require('../utils/ai').ready(guildId))) throw e;
+        const buttons = [];
+        const txt = await askJimmy(guildId, userId, text, opts.history || [], buttons);
+        const out = { embeds: [new EmbedBuilder().setColor(0x9B59B6).setAuthor({ name: '👔 Lil Jimmy, FNLW General Manager' }).setDescription(clip(txt, 4000))] };
+        if (buttons.length) out.components = [new ActionRowBuilder().addComponents(...buttons.map(([id, label]) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary)))];
+        return out;
+    }
+}
+
+async function answerRoute(guildId, userId, text, opts, r) {
     const a = r.args || [];
     switch (r.kind) {
         case 'help': return help();
@@ -575,7 +635,22 @@ async function answer(guildId, userId, text, opts = {}) {
                 .setFooter({ text: 'Just a draft. Make it yours, then post it with 🎤 Cut a promo to earn momentum.' })],
             components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ui:mo:p').setLabel('🎤 Cut a promo').setStyle(ButtonStyle.Secondary))] };
         }
-        case 'pictures': return pictureCheck(guildId);
+        case 'pictures': { // 4.10.2: an attached picture, one wrestler's picture, or the whole list
+            if (opts.image) return pictureOfUpload(opts.image);
+            const q = String(a[0] || '').toLowerCase();
+            const named = await namedWrestler(guildId, q);
+            if (named) return pictureOf(guildId, named);
+            if (/\b(my|mine)\b/.test(q)) { // "is my picture a render?" → the asker's wrestlers
+                const { rows } = await pool.query(`SELECT c.* FROM characters c JOIN users u ON u.id = c.owner_id WHERE c.guild_id = $1 AND u.discord_id = $2 AND c.status = 'approved' ORDER BY c.name`, [guildId, userId]);
+                if (rows.length) {
+                    const parts = [];
+                    for (const c of rows.slice(0, 6)) parts.push((await pictureOf(guildId, c)).embeds[0].data.description);
+                    return picEmbed('🖼 Picture check: your wrestlers', parts.join('\n\n'));
+                }
+            }
+            if (/\b(this|it)\b/.test(q)) return { content: '🖼 Attach the picture to the same message and ping me again, like `@FNLW is this a render?`, and I\'ll check it.' };
+            return pictureCheck(guildId);
+        }
         case 'customidea': return require('./guru').customDraft(guildId, userId, a[0]);
         case 'translate': {
             const src = String(opts.refText || '').trim();

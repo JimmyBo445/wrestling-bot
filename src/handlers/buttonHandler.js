@@ -400,7 +400,7 @@ async function handleButtonInteraction(interaction) {
         await interaction.deferUpdate();
         try {
             const { buildRosterPage } = require('../modules/roster');
-            const page = await buildRosterPage(interaction.guild, { division, index: parseInt(index, 10), includeRetired: retired === '1', userId: ownerId, side: side || 'f' });
+            const page = await buildRosterPage(interaction.guild, { division, index: parseInt(index, 10), includeRetired: retired === '1', current: retired === 'c', userId: ownerId, side: side || 'f' });
             return await interaction.editReply(page);
         } catch (err) {
             // never delete the roster message on a failure: tell the user privately instead
@@ -426,7 +426,7 @@ async function handleButtonInteraction(interaction) {
         if (kind === 'rosterj') index = parseInt(interaction.values?.[0], 10) || 0;
         else {
             const q = String(interaction.fields.getTextInputValue('name') || '').trim();
-            const list = await R.rosterRows(interaction.guildId, division, retired === '1');
+            const list = await R.rosterRows(interaction.guildId, division, retired);
             const { scoreName } = require('../modules/ask');
             const best = list.map((r, i) => ({ i, s: scoreName(q, r.name) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0];
             if (!best) return respond(interaction, { content: `No wrestler matching **${q.slice(0, 60)}** in this roster.`, flags: EPHEMERAL });
@@ -434,7 +434,7 @@ async function handleButtonInteraction(interaction) {
         }
         await interaction.deferUpdate();
         try {
-            return await interaction.editReply(await R.buildRosterPage(interaction.guild, { division, index, includeRetired: retired === '1', userId: ownerId }));
+            return await interaction.editReply(await R.buildRosterPage(interaction.guild, { division, index, includeRetired: retired === '1', current: retired === 'c', userId: ownerId }));
         } catch (err) {
             const known = err instanceof UserError;
             if (!known) console.error('Roster jump failed:', err);

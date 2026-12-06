@@ -231,6 +231,7 @@ async function nominate(interaction, pollId, a, b = null) {
 async function directoryScreen(interaction) {
     const page = interaction.options.getString('page') || 'list';
     const division = interaction.options.getString('division');
+    const current = interaction.options.getString('show') === 'current'; // 4.10.2
     if (page === 'hof') return hub().hofPanel(interaction);
     if (page === 'injuries') return hub().injuryPanel(interaction);
     if (page === 'roster') {
@@ -238,7 +239,7 @@ async function directoryScreen(interaction) {
         return require('../commands/directory').execute(require('../utils/umbrella').proxyFor(interaction, 'roster'));
     }
     return open(interaction, async () => {
-        const p = await require('./menus').rosterListPayload(interaction.guildId, { division: division || 'all', sort: 'wrestler', page: 0, extras: true });
+        const p = await require('./menus').rosterListPayload(interaction.guildId, { division: division || 'all', sort: current ? 'wrestler.c' : 'wrestler', page: 0, extras: true });
         return { ...p, components: withHome(p.components || []) };
     });
 }
