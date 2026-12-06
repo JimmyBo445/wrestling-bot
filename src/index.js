@@ -57,6 +57,7 @@ client.on(Events.InteractionCreate, (interaction) => handleInteraction(client, i
 client.on(Events.MessageCreate, (message) => {
     try { require('./utils/menuPost').onMessage(client, message); } catch (_) { /* never matters */ }
     require('./modules/league').onMessage(client, message); // 4.5: typed promos (never throws)
+    require('./modules/ask').onMessage(client, message); // 4.7: @FNLW questions (information only, never throws)
 });
 client.on(Events.MessageDelete, (message) => { try { require('./utils/menuPost').onDelete(client, message); } catch (_) { /* never matters */ } });
 

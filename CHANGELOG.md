@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.7.0 — Ask @FNLW
+Ping the bot with a question and it answers. **Information only**: talking to the bot can never change anything, for anyone (staff included). Bookings, titles, requests and every staff action stay on `/fnlw`, `/staff` and the commands, with their normal permission checks.
+- `@FNLW Miz fins` (or `moves`, `sigs`): finisher, signatures, overall and who plays him.
+- `@FNLW my matches`: your matches on the current cards. `@FNLW my stats` / `@FNLW stats Cody`: record, streak, current and past titles.
+- `@FNLW who plays Gunther` · `@FNLW champions` · `@FNLW Cody vs Seth` (head-to-head, last meeting, feud) · `@FNLW next PLE` (countdown, qualifiers).
+- `@FNLW rules ladder` / `@FNLW rules`: read straight from the **referee bot's rulebook** (same database), so `/rulebook` edits show up right away.
+- `@FNLW help`: the list.
+- Names are matched loosely: "the miz", "miz", "mizz" all work; if two wrestlers fit, it asks which one.
+- **Anything else** is answered by **Lil Jimmy** in character, using only real league data and the rulebook. He can only look things up, and asking him for a title shot, a spot or a character gets a GM dodge ("the list is full", "we'll see") — never a yes.
+- Never shown here: popularity, missed matches, switch counts or any other staff-only info. Replies never ping anyone.
+- Limits: a few seconds between lookups and 20 seconds between Lil Jimmy questions per person (⏳ means wait). Lil Jimmy answers count toward the monthly AI budget; the lookups are free.
+- Works without any extra Discord setting (bots can always read messages that ping them).
+
 ## 4.6.2 — Fix: black clothing glitching on renders
 - Renders uploaded before 4.6 were saved on the bot's dark background. The new cards cut that background out again, but the match was too loose: black clothing touching the edge of the picture (like a black jacket) got cut out too and showed the card background through it.
 - Now only the exact old background colour is removed (it's very dark and slightly blue; black clothing isn't), so jackets, gear and hair stay solid. Background trapped between an arm and the body is still cleared.

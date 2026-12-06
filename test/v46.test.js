@@ -31,7 +31,7 @@ const subsOf = (name) => reg().find((c) => c.name === name).options.map((o) => o
 
     await t('what Discord shows: 18 commands, the merged subcommands, nothing old', async () => {
         const names = reg().map((c) => c.name);
-        assert.strictEqual(names.length, 20); // 4.3: /staff
+        assert.strictEqual(names.length, 21); // 4.6.1: /dreammatch · 4.3: /staff
         assert.ok(!names.includes('faction'));
         assert.deepStrictEqual(subsOf('match'), ['log', 'report']); // 3.9
         assert.deepStrictEqual(subsOf('team'), ['create', 'view']);
